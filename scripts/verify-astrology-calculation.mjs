@@ -39,7 +39,7 @@ for (const date of ["bad", "2026-99-99", "2026-02-30", "2101-01-01"]) assert.equ
 const missingPlace = calculateAstrologyPerson({ ...person, location: null }, "2026-12-01", "x");
 assert.equal(missingPlace.planets.length, 10); assert.equal(missingPlace.axes.length, 0); assert.equal(missingPlace.houses.status, "unavailable");
 const unknown = calculateAstrologyPerson({ ...person, clock: { ...person.clock, time: null } }, "2026-12-01", "x");
-assert.equal(unknown.status, "input-incomplete"); assert.equal(unknown.clock.intervals.length, 1); assert.equal(unknown.planets.length, 0);
+assert.equal(unknown.status, "partial"); assert.equal(unknown.clock.intervals.length, 1); assert.equal(unknown.planets.length, 10); assert.ok(unknown.planets.every(p => p.longitude === null && p.house === null)); assert.equal(unknown.axes.length, 0);
 const gap = calculateAstrologyPerson({ ...person, clock: { ...person.clock, date: "1948-05-02", time: "00:30" } }, "2026-12-01", "x");
 assert.equal(gap.code, "BIRTH_CLOCK_TIME_NONEXISTENT");
 const partner = calculateAstrologyPerson({ ...person, clock: { ...person.clock, date: "1988-07-12" } }, "2026-12-01", "fixture:partner");
@@ -54,4 +54,4 @@ assert.equal(astrologyAspects([p("Sun", 0, "a")], [p("Sun", 0, "b")], "synastry"
 assert.equal(astrologyAspects([p("ASC", 0, "a")], [p("MC", 0, "b")], "synastry").length, 0);
 assert.equal(ASTROLOGY_COPY_RECORDS.length, 308); assert.equal(new Set(ASTROLOGY_COPY_RECORDS.map(r => r.copyId)).size, 308);
 assert.ok(ASTROLOGY_COPY_RECORDS.every(r => r.text && r.short && r.reviewStatus === "draft" && r.releaseEnabled === false));
-console.log("Astrology core: 30 independent Placidus numerical references, cusp boundaries, 10-body counts, unavailable clock/location, source-directed synastry/composite and 308 pinned draft texts PASS. Unknown-time signs, annual events and 16-page UI remain unconnected.");
+console.log("Astrology core: 30 independent Placidus numerical references, cusp boundaries, 10-body counts, unavailable clock/location, source-directed synastry/composite and 308 pinned draft texts PASS. Unknown-time interval signs are checked; page/event/runtime coverage is verified separately.");

@@ -1,3 +1,4 @@
+import { buildAstrologyRegisteredDraft } from "./astrology-registered-draft.js";
 import { buildNumerologyRegisteredDraft } from "./numerology-registered-draft.js";
 import { buildZiweiRegisteredDraft } from "./ziwei-registered-draft.js";
 
@@ -9,7 +10,7 @@ export async function freezeCompletedReadingReport(reading, planId) {
   if (!reading) return null;
   const { completedReadingReport: ignored, ...input } = reading;
   const registeredDraft = input.divination === "numerology" && input.numerologyRegisteredPagesEnabled === true
-    ? await buildNumerologyRegisteredDraft(input, planId) : input.divination === "zi-wei-dou-shu" ? await buildZiweiRegisteredDraft(input, planId, { originalDraft: input.ziweiRegisteredDraft, originalDrafts: input.ziweiOriginalDrafts }) : null;
+    ? await buildNumerologyRegisteredDraft(input, planId) : input.divination === "western-astrology" ? await buildAstrologyRegisteredDraft(input, planId, { originalDraft: input.astrologyRegisteredDraft, originalDrafts: input.astrologyOriginalDrafts }) : input.divination === "zi-wei-dou-shu" ? await buildZiweiRegisteredDraft(input, planId, { originalDraft: input.ziweiRegisteredDraft, originalDrafts: input.ziweiOriginalDrafts }) : null;
   const contentReading = { ...input };
   const completedReading = { ...input };
   if (input.divination === "zi-wei-dou-shu") {
@@ -18,6 +19,10 @@ export async function freezeCompletedReadingReport(reading, planId) {
     delete contentReading.ziweiRegisteredDraft; delete contentReading.ziweiCalculation;
     delete contentReading.ziweiOriginalDrafts;
     delete completedReading.ziweiRegisteredDraft;
+  }
+  if (input.divination === "western-astrology") {
+    delete contentReading.astrologyRegisteredDraft; delete contentReading.astrologyCalculation; delete contentReading.astrologyOriginalDrafts;
+    delete completedReading.astrologyRegisteredDraft;
   }
   const content = structuredClone({ reading: contentReading, registeredDraft });
   const bytes = new TextEncoder().encode(JSON.stringify(content));

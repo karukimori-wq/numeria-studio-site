@@ -1,3 +1,5 @@
+import { withAstrologyCalculationCheckpoint } from "./astrology-page-data.js";
+import { buildAstrologyRegisteredDraft, compactAstrologyOriginalDraft } from "./astrology-registered-draft.js";
 import { withNumerologyCalculationCheckpoint } from "./numerology-result-checkpoint.js";
 import { withNumerologyRegisteredSelection } from "./numerology-registered-draft.js";
 import { withFourPillarsCalculationCheckpoint } from "./four-pillars-calculation-checkpoint.js";
@@ -12,6 +14,7 @@ export function readingReferenceConflict(previous, incoming) {
     ["kigakuInput", "kigakuCalculation", "referenceInstant", "KIGAKU_REFERENCE_LOCKED"],
     ["fourPillarsInput", "fourPillarsCalculation", "referenceDate", "FOUR_PILLARS_REFERENCE_LOCKED"],
     ["ziweiInput", "ziweiCalculation", "referenceDate", "ZIWEI_REFERENCE_LOCKED"],
+    ["astrologyInput", "astrologyCalculation", "referenceDate", "ASTROLOGY_REFERENCE_LOCKED"],
   ]) {
     const fixed = previous?.[inputKey]?.[referenceKey] || previous?.[calculationKey]?.source?.[referenceKey];
     if (fixed && incoming?.[inputKey]?.[referenceKey] !== fixed) return code;
@@ -25,11 +28,27 @@ export async function calculateReadingSnapshot(snapshot, { id, methodKey, planId
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return null;
   let reading = { ...snapshot, id, divination: methodKey };
   delete reading.completedReadingReport;
+  delete reading.astrologyOriginalDrafts;
+  delete reading.astrologyRegisteredDraft;
+  delete reading.astrologyCalculation;
   delete reading.ziweiRegisteredDraft;
   delete reading.ziweiOriginalDrafts;
   reading = withNumerologyCalculationCheckpoint(reading);
   reading = withFourPillarsCalculationCheckpoint(withKigakuCalculationCheckpoint(reading));
   reading = withZiweiCalculationCheckpoint(reading);
+  reading = withAstrologyCalculationCheckpoint(reading);
+  if (methodKey === "western-astrology") {
+    const origins = {};
+    for (const original of Object.values(previousSnapshot?.astrologyOriginalDrafts || {})) { const compact = compactAstrologyOriginalDraft(original); if (compact?.sessionId === id) origins[compact.sourceRevision] = compact; }
+    reading.astrologyRegisteredDraft = await buildAstrologyRegisteredDraft(reading, planId, { originalDraft: previousSnapshot?.astrologyRegisteredDraft, originalDrafts: origins });
+    const current = compactAstrologyOriginalDraft(reading.astrologyRegisteredDraft);
+    if (current) {
+      const pages = new Map((origins[current.sourceRevision]?.pages || []).map(p => [p.pageDefinitionId, p]));
+      for (const page of current.pages) pages.set(page.pageDefinitionId, page);
+      origins[current.sourceRevision] = { ...current, pages: [...pages.values()] };
+    }
+    reading.astrologyOriginalDrafts = origins;
+  }
   if (methodKey === "zi-wei-dou-shu") {
     const origins = {};
     for (const original of Object.values(previousSnapshot?.ziweiOriginalDrafts || {})) {

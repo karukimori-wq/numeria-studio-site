@@ -4,9 +4,9 @@ import { calculateAspect, calculateCompositeMidpoint } from "./astrology-math.js
 import { calculatePlacidusHouses, houseForLongitude } from "./astrology-houses.js";
 
 export const ASTROLOGY_CALCULATION_VERSION = "ns.ast.apparent-geocentric-tropical.2026-12-01.v1";
-export const ASTROLOGY_BODIES = ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"];
-export const ASTROLOGY_SIGNS = ["aries", "taurus", "gemini", "cancer", "leo", "virgo", "libra", "scorpio", "sagittarius", "capricorn", "aquarius", "pisces"];
-const elements = ["fire", "earth", "air", "water"], modalities = ["cardinal", "fixed", "mutable"];
+import { ASTROLOGY_BODIES, ASTROLOGY_SIGNS, elements, modalities } from "./astrology-constants.js";
+export { ASTROLOGY_BODIES, ASTROLOGY_SIGNS } from "./astrology-constants.js";
+import { astrologyLongitudeTrack } from "./astrology-transits.js";
 export function astrologyPositions(instant, subjectRef, chartKind = "natal") {
   const date = new Date(instant);
   if (!Number.isFinite(date.getTime())) throw new TypeError("EXACT_INSTANT_REQUIRED");
@@ -38,7 +38,24 @@ export function calculateAstrologyPerson(person, referenceDate, subjectRef) {
   let clock;
   try { clock = normalizeJapanBirthClock(person?.clock); } catch { return fail("ASTROLOGY_BIRTH_CLOCK_INVALID"); }
   if (person.clock.date > referenceDate) return fail("ASTROLOGY_BIRTH_AFTER_REFERENCE");
-  if (clock.state !== "ready") return { ...fail(clock.reasonCode), clock };
+  if (clock.state !== "ready") {
+    if (clock.reasonCode !== "BIRTH_CLOCK_TIME_UNKNOWN") return { ...fail(clock.reasonCode), clock };
+    const planets = ASTROLOGY_BODIES.map(body => {
+      const indices = new Set(); let stable = true;
+      for (const interval of clock.intervals) {
+        const track = astrologyLongitudeTrack(body, Date.parse(interval.startInclusiveUtc), Date.parse(interval.endExclusiveUtc));
+        const lo = Math.min(...track.points.map(p => p.longitude)), hi = Math.max(...track.points.map(p => p.longitude));
+        if (Math.floor((lo - 1e-7) / 30) !== Math.floor((hi + 1e-7) / 30)) stable = false;
+        indices.add(((Math.floor(lo / 30) % 12) + 12) % 12);
+      }
+      const signIndex = stable && indices.size === 1 ? [...indices][0] : null;
+      return { body, subjectRef, chartKind: "natal", positionRef: `${subjectRef}:natal:${body}`, precision: signIndex === null ? "unavailable" : "interval-stable-sign",
+        longitude: null, latitude: null, house: null, sign: signIndex === null ? null : ASTROLOGY_SIGNS[signIndex], signIndex,
+        element: signIndex === null ? null : elements[signIndex % 4], modality: signIndex === null ? null : modalities[signIndex % 3] };
+    });
+    const all = planets.every(p => p.sign !== null), counts = (keys, field) => all ? Object.fromEntries(keys.map(key => [key, planets.filter(p => p[field] === key).length])) : null;
+    return { ...fail(clock.reasonCode), status: "partial", clock, planets, elementCounts: counts(elements, "element"), modalityCounts: counts(modalities, "modality"), countDenominator: all ? 10 : null };
+  }
   const instantUTC = clock.selected.utcInstant, planets = astrologyPositions(instantUTC, subjectRef), houses = calculatePlacidusHouses(instantUTC, person.location);
   const axes = houses.status === "calculated" ? Object.entries(houses.axes).map(([body, longitude]) => ({ body, longitude, subjectRef, chartKind: "natal",
     positionRef: `${subjectRef}:natal:${body}`, sign: ASTROLOGY_SIGNS[Math.floor(longitude / 30)], degreeInSign: longitude % 30 })) : [];

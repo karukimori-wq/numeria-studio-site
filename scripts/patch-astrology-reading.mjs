@@ -1,0 +1,24 @@
+import { readFileSync, writeFileSync } from "node:fs";
+const path = "dist/assets/numeria-app-Cckhajir.js";
+let source = readFileSync(path, "utf8");
+const replace = (before, after) => { if (source.split(before).length !== 2) throw Error(`Astrology reading anchor: ${before.slice(0, 80)}`); source = source.replace(before, after); };
+replace('numeriaZiweiRef=(0,i.useRef)', 'numeriaAstrologyRef=(0,i.useRef)({input:null,edits:{},comments:{}}),numeriaZiweiRef=(0,i.useRef)');
+replace('ziweiInput:l===', 'astrologyInput:l==="western-astrology"?structuredClone(numeriaAstrologyRef.current.input):null,astrologyTextEdits:l==="western-astrology"?structuredClone(numeriaAstrologyRef.current.edits):{},astrologyPageComments:l==="western-astrology"?structuredClone(numeriaAstrologyRef.current.comments):{},ziweiInput:l===');
+for (const anchor of ['di=()=>{', 'hi=e=>{']) replace(anchor, anchor + 'numeriaAstrologyRef.current={input:null,edits:{},comments:{}};');
+replace('let n=t.snapshot;', 'let n=t.snapshot;numeriaAstrologyRef.current=n.divination==="western-astrology"?{input:structuredClone(n.astrologyInput||null),edits:structuredClone(n.astrologyTextEdits||{}),comments:structuredClone(n.astrologyPageComments||{})}:{input:null,edits:{},comments:{}};');
+replace('updateZiweiReading:function(change){', `updateAstrologyReading:function(change){
+if(l!=="western-astrology"||!change||typeof change!=="object")return{ok:false};
+const current=numeriaAstrologyRef.current;
+numeriaAstrologyRef.current={input:change.input!==undefined?structuredClone(change.input):current.input,edits:change.edits!==undefined?structuredClone(change.edits):current.edits,comments:change.comments!==undefined?structuredClone(change.comments):current.comments};
+window.dispatchEvent(new CustomEvent("numeria-reading-draft-save-status",{detail:{state:"dirty"}}));return{ok:true};},updateZiweiReading:function(change){`);
+replace('updateZiweiReading:function(){return call(`updateZiweiReading`,arguments)}', 'updateAstrologyReading:function(){return call(`updateAstrologyReading`,arguments)},updateZiweiReading:function(){return call(`updateZiweiReading`,arguments)}');
+replace('(0,Z.jsx)(`p`,{children:W.description}),', '(0,Z.jsx)(`p`,{children:W.description}),l==="western-astrology"&&(0,Z.jsx)(NumeriaAstrologyInput,{},Dn||zt),');
+replace('wr=l!=="zi-wei-dou-shu"', 'wr=l!=="western-astrology"&&l!=="zi-wei-dou-shu"');
+replace('Mr=Cr&&l!=="zi-wei-dou-shu"?', 'Mr=Cr&&l!=="western-astrology"&&l!=="zi-wei-dou-shu"?');
+replace('Pr=et&&Cr&&l!=="zi-wei-dou-shu"?', 'Pr=et&&Cr&&l!=="western-astrology"&&l!=="zi-wei-dou-shu"?');
+for (const label of ['出生時刻', '出生地']) replace('l!=="zi-wei-dou-shu"&&l!==`nine-star-ki`&&(0,Z.jsxs)(`label`,{children:[`'+label+'`', 'l!=="western-astrology"&&l!=="zi-wei-dou-shu"&&l!==`nine-star-ki`&&(0,Z.jsxs)(`label`,{children:[`'+label+'`');
+replace('onClick:()=>{if(l==="zi-wei-dou-shu")', 'onClick:()=>{if(l==="western-astrology"){document.querySelector("[data-aw-preview]")?.click();return}if(l==="zi-wei-dou-shu")');
+replace('Ji=async()=>{', 'Ji=async()=>{if(l==="western-astrology"){Gt("西洋占星術は保存内容のページ確認から内容を確認してください。正式PDFは承認済みの結果が必要です。");return}');
+source += '\nfunction NumeriaAstrologyInput(){const ref=i.useRef(null);i.useEffect(()=>{const timer=setTimeout(()=>{if(ref.current)mountAstrologyInputForm(ref.current)},0);return()=>clearTimeout(timer)},[]);return Z.jsx("section",{ref,className:"reading-panel"})}\n';
+writeFileSync(path, source);
+console.log("Astrology explicit clock/location inputs, text/comments and preview connected to save/restore/reset.");
