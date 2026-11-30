@@ -43,7 +43,13 @@ export function validateReportFigure(figure, { allowExample = false, allowDraftC
       && figure.data.palaces.every(p => "子丑寅卯辰巳午未申酉戌亥".includes(p.branch) && p.branch.length === 1 && nonempty(p.palaceKey)
         && listOf(p.placements, star => star && nonempty(star.starKey) && nonempty(star.label) && nonempty(star.sourceCollection) && nonempty(star.scope)))
       && listOf(figure.data.highlightPalaceKeys, key => figure.data.palaces.some(p => p.palaceKey === key));
-    if (!draft) return { ok: false, code: "FULL_CHART_CONTRACT_UNCONNECTED" };
+    const astroDraft = allowDraftChart && figure.type === "FIG-ASTRO" && figure.publicationAllowed === false && figure.draftOnly === true
+      && figure.data.schemaVersion === "ns.astrology.chart.v1" && ["natal", "composite"].includes(figure.data.chartKind)
+      && listOf(figure.data.axes, p => p && ["ASC", "MC"].includes(p.body) && finite(p.longitude) && p.longitude >= 0 && p.longitude < 360)
+      && listOf(figure.data.aspects, a => a && nonempty(a.id) && ["conjunction", "sextile", "square", "trine", "opposition"].includes(a.aspect) && finite(a.source?.longitude) && finite(a.target?.longitude))
+      && (figure.data.houses == null || listOf(figure.data.houses.cusps, finite) && figure.data.houses.cusps.length === 12)
+      && (figure.data.comparison == null || listOf(figure.data.comparison.axes, p => p && ["ASC", "MC"].includes(p.body) && finite(p.longitude)) && listOf(figure.data.comparison.planets, p => p && nonempty(p.body) && finite(p.longitude) && p.longitude >= 0 && p.longitude < 360) && figure.data.comparison.planets.length === 10);
+    if (!draft && !astroDraft) return { ok: false, code: "FULL_CHART_CONTRACT_UNCONNECTED" };
   }
   if (figure.state === "ready" && figure.data.legend !== undefined && !listOf(figure.data.legend, item => item && nonempty(item.kind) && nonempty(item.label))) return { ok: false, code: "FIGURE_LEGEND_INVALID" };
   if (figure.state === "ready" && figure.type === "FIG-GEO" && figure.data.assessment.yearReasons !== undefined && !listOf(figure.data.assessment.yearReasons, nonempty)) return { ok: false, code: "FIGURE_DATA_INVALID" };
@@ -72,6 +78,20 @@ const figureRenderers = {
   "FIG-BALANCE": d => `<p>母数 ${figureEscape(d.denominator)} ${figureEscape(d.unit)} / ${figureEscape(d.measure)}</p><dl>${d.items.map(i => `<div><dt>${figureEscape(i.label)}</dt><dd><meter min="0" max="${d.denominator}" value="${i.value}"></meter> ${i.value} ${figureEscape(d.unit)}</dd></div>`).join("")}</dl>`,
   "FIG-ASTRO": d => {
     const pos = (angle, radius = 180) => [320 + radius * Math.cos((angle - 90) * Math.PI / 180), 245 + radius * Math.sin((angle - 90) * Math.PI / 180)];
+    if (d.schemaVersion === "ns.astrology.chart.v1") {
+      const highlight = (d.highlightHouses || []).map(h => {
+        const cusps = d.houses?.cusps; if (!cusps || !Number.isInteger(h) || h < 1 || h > 12) return "";
+        const [x, y] = pos(cusps[h - 1], 190), [u, v] = pos(cusps[h % 12], 190);
+        return `<path d="M320 245 L${x} ${y} A190 190 0 0 1 ${u} ${v} Z" fill="currentColor" opacity="0.12"/>`;
+      }).join("");
+      const cuspLines = (d.houses?.cusps || []).map((degree, i) => svgLine(...pos(degree, 70), ...pos(degree, 190)) + svgText(...pos(degree + 4, 180), String(i + 1), 11)).join("");
+      const draw = (points, radius, prefix) => points.map((p, i) => { const [x, y] = pos(p.longitude, radius + i % 3 * 12); return svgLine(...pos(p.longitude, 185), x, y) + `<circle cx="${x}" cy="${y}" r="3" fill="currentColor"/>` + svgText(x, y - 7, `${prefix}${p.body}`, 9); }).join("");
+      const edges = (d.aspects || []).map(a => svgLine(...pos(a.source.longitude, d.comparison ? 112 : 125), ...pos(a.target.longitude, d.comparison ? 150 : 125))).join("");
+      const table = points => `<table><thead><tr><th>天体・軸</th><th>黄経</th><th>ハウス</th></tr></thead><tbody>${points.map(p => `<tr><td>${figureEscape(p.body)}</td><td>${figureEscape(p.longitude.toFixed(6))}°</td><td>${figureEscape(p.house || "未算出")}</td></tr>`).join("")}</tbody></table>`;
+      return `<p>${figureEscape(d.coverage)}／${figureEscape(d.instant)}</p>` + svgWrap(`<circle cx="320" cy="245" r="190" fill="none" stroke="currentColor"/>` + Array.from({ length: 12 }, (_, i) => svgLine(...pos(i * 30, 190), ...pos(i * 30, 210)) + svgText(...pos(i * 30 + 15, 220), ["牡羊", "牡牛", "双子", "蟹", "獅子", "乙女", "天秤", "蠍", "射手", "山羊", "水瓶", "魚"][i], 11)).join("") + highlight + cuspLines + edges + draw(d.planets, d.comparison ? 100 : 130, d.comparison ? "本" : "") + draw(d.axes || [], 165, "") + (d.comparison ? draw(d.comparison.planets, 145, "相") : ""))
+        + `<h4>${d.comparison ? "本人" : d.chartKind === "composite" ? "合成位置" : "確定位置"}</h4>` + table([...d.planets, ...d.axes]) + (d.comparison ? "<h4>相手</h4>" + table([...d.comparison.planets, ...d.comparison.axes]) : "")
+        + `<p>カスプ：${d.houses?.cusps ? d.houses.cusps.map((v, i) => `${i + 1}: ${v.toFixed(6)}°`).join("／") : "未算出"}</p>`;
+    }
     return `<p>カバレッジ：${figureEscape(d.coverage)} / ${figureEscape(d.instant)}</p>` + svgWrap(`<circle cx="320" cy="245" r="190" fill="none" stroke="currentColor"/>` + Array.from({ length: 12 }, (_, i) => svgLine(...pos(i * 30, 155), ...pos(i * 30, 190)) + svgText(...pos(i * 30 + 15, 215), `${i * 30}°`, 11)).join("") + d.planets.map((p, i) => { const [x, y] = pos(p.longitude, 130 + (i % 2) * 25); return `<circle cx="${x}" cy="${y}" r="4" fill="currentColor"/>${svgText(x, y - 10, p.body, 10)}`; }).join("")) + listMarkup(d.planets.map(p => `${p.body}: ${p.longitude}°`)) + `<p>ハウス：${d.houses == null ? "未算出" : figureEscape(JSON.stringify(d.houses))} / 軸：${d.axes == null ? "未算出" : figureEscape(JSON.stringify(d.axes))}</p>`;
   },
   "FIG-ZIW": d => {

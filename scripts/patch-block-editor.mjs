@@ -1,3 +1,4 @@
+import { ASTROLOGY_BODY_LABELS } from "../src/astrology-page-copy.js";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { ZIWEI_PALACE_LABELS } from "../src/ziwei-fixed-tables.js";
 
@@ -47,5 +48,6 @@ const layoutRuntime = readFileSync("src/report-physical-page-plan.js", "utf8")
   + "\nwindow.NumeriaPhysicalPagePlan={createPhysicalPagePlan,A4_LAYOUT_CONTRACT_VERSION};\n";
 const tarotRuntime = ["src/tarot-calculator.js", "src/tarot-reading-draft.js"].map(path => readFileSync(path, "utf8").replace(/^import .*;\s*/gm, "").replaceAll("export const ", "const ").replaceAll("export async function ", "async function ").replaceAll("export function ", "function ")).join("\n");
 const ziweiRuntime = `\nconst ZIWEI_PALACE_LABELS=${JSON.stringify(ZIWEI_PALACE_LABELS)};\n` + readFileSync("src/ziwei-draft-renderer.js", "utf8").replace(/^import .*;\s*/gm, "").replaceAll("export const ", "const ").replaceAll("export function ", "function ") + readFileSync("scripts/ziwei-input-form-runtime.js", "utf8");
-writeFileSync(target, source + layoutRuntime + pageCommentRuntime + hydrationRuntime + resultContractRuntime + availabilityRuntime + catalogViewRuntime + visualSlotRuntime + numerologyRuntime + tarotRuntime + figureRuntime + ziweiRuntime + runtime);
+const astrologyRuntime = `\nconst ASTROLOGY_BODY_LABELS=${JSON.stringify(ASTROLOGY_BODY_LABELS)};\n` + readFileSync("src/astrology-draft-renderer.js", "utf8").replace(/^import .*;\s*/gm, "").replaceAll("export const ", "const ").replaceAll("export function ", "function ") + readFileSync("scripts/astrology-input-form-runtime.js", "utf8");
+writeFileSync(target, source + layoutRuntime + pageCommentRuntime + hydrationRuntime + resultContractRuntime + availabilityRuntime + catalogViewRuntime + visualSlotRuntime + numerologyRuntime + tarotRuntime + figureRuntime + ziweiRuntime + astrologyRuntime + runtime);
 console.log(`Block editor v2 patched into ${target}.`);

@@ -66,7 +66,7 @@ export async function hydrateArchivedReading(db, workspaceId, userId, value) {
 async function archiveEntry(db, workspaceId, userId, value, kind) {
   if (!value || value.snapshotArchiveRef) return value;
   const reading = kind === "report" ? value.reportSnapshot?.readingSnapshot : value.snapshot;
-  if (reading?.divination !== "zi-wei-dou-shu" || bytes(JSON.stringify(value)).length < 65536) return value;
+  if (!["zi-wei-dou-shu", "western-astrology"].includes(reading?.divination) || bytes(JSON.stringify(value)).length < 65536) return value;
   const snapshotArchiveRef = await archiveValue(db, workspaceId, userId, value);
   if (kind === "report") return { exportId: value.exportId, appraisalId: value.appraisalId, reportType: value.reportType, branding: value.branding,
     format: value.format, generatedAt: value.generatedAt, deliverySettings: value.deliverySettings,
