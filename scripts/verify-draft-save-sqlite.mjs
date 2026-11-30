@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import worker from "../src/worker.js";
 import { normalizeNumerologyNameInputs, updateNumerologyNameInputs, selectedNumerologyName } from "../src/numerology-name-input.js";
 import { withNumerologyCalculationCheckpoint } from "../src/numerology-result-checkpoint.js";
+import { ZIWEI_PALACE_LABELS } from "../src/ziwei-fixed-tables.js";
 
 import { withKigakuCalculationCheckpoint, validateKigakuCalculationCheckpoint } from "../src/kigaku-calculation-checkpoint.js";
 
@@ -232,6 +233,78 @@ try {
   assert.equal(periodRestored.fourPillarsCalculation.calculation.pages.filter(page=>page.data).length,14);
   assert.equal(periodRestored.fourPillarsCalculation.calculation.pages[5].data.intervals.length,10);
   assert.equal(validateFourPillarsCalculationCheckpoint(periodRestored).ok,true);assert.deepEqual(periodRestored.drafts,baziSnapshot.drafts);
+  const ziweiReading = { id: "session_ziwei_fixture", selectedCustomerId: "ziwei_fixture_person", divination: "zi-wei-dou-shu", name: "紫微保存検証", birthday: "1940-01-01",
+    ziweiInput: { methodKey: "zi-wei-dou-shu", referenceDate: "2026-11-30", subject: { birthClock: { date: "1940-01-01", time: "12:00", countryCode: "JP", zoneId: "Asia/Tokyo", zoneConfirmed: true, offsetChoiceMinutes: null }, calculationSex: "male" } },
+    ziweiCalculation: { publicationAllowed: true, forged: true }, ziweiRegisteredDraft: { forged: true } };
+  const ziweiWorkspace = "ziwei_sqlite_ws";
+  const usageSize = "length(CAST(coalesce(NEW.active_draft_json,'') AS BLOB))+length(CAST(NEW.completed_appraisals_json AS BLOB))+length(CAST(NEW.report_exports_json AS BLOB))+length(CAST(NEW.completed_appraisal_ids_json AS BLOB))+length(CAST(NEW.appraisal_client_profiles_json AS BLOB))";
+  sql(`CREATE TRIGGER d1_ziwei_insert_size BEFORE INSERT ON usage_records WHEN NEW.workspace_id='${ziweiWorkspace}' AND (${usageSize})>2000000 BEGIN SELECT RAISE(ABORT,'D1_ROW_SIZE_LIMIT'); END; CREATE TRIGGER d1_ziwei_update_size BEFORE UPDATE ON usage_records WHEN NEW.workspace_id='${ziweiWorkspace}' AND (${usageSize})>2000000 BEGIN SELECT RAISE(ABORT,'D1_ROW_SIZE_LIMIT'); END;`, [], true);
+  const ziweiSaved = await api("/api/appraisals/save-draft", { appraisalId: ziweiReading.id, snapshot: ziweiReading, expectedDraftVersion: null }, ziweiWorkspace);
+  assert.equal(ziweiSaved.status, 201);
+  const ziweiRestored = (await api(`/api/appraisals/${ziweiReading.id}`, null, ziweiWorkspace)).body.session.snapshot;
+  assert.equal(ziweiRestored.ziweiCalculation.forged, undefined);
+  assert.equal(ziweiRestored.ziweiCalculation.publicationAllowed, false);
+  assert.equal(ziweiRestored.ziweiCalculation.calculation.subject.palaces.length, 12);
+  assert.equal(ziweiRestored.ziweiRegisteredDraft.pages.length, 4);
+  assert.equal(ziweiRestored.ziweiRegisteredDraft.forged, undefined);
+  const ziweiSegment = ziweiRestored.ziweiRegisteredDraft.pages[0].frames[0].segments[0];
+  const ziweiEdited = { ...ziweiRestored, ziweiTextEdits: { [ziweiSegment.segmentId]: "紫微の保存済み編集本文" }, ziweiPageComments: { "ZIW-01": "紫微の保存済みコメント" } };
+  const ziweiResaved = await api("/api/appraisals/save-draft", { appraisalId: ziweiReading.id, expectedDraftVersion: ziweiSaved.body.activeDraft.draftVersion, snapshot: ziweiEdited }, ziweiWorkspace);
+  assert.equal(ziweiResaved.status, 201);
+  for (const action of ["save-draft", "complete"]) {
+    const rejected = await api(`/api/appraisals/${action}`, { appraisalId: ziweiReading.id, snapshot: { ...ziweiEdited, divination: "tarot", ziweiInput: null } }, ziweiWorkspace);
+    assert.equal(rejected.status, 409); assert.equal(rejected.body.errorCode, "ZIWEI_REFERENCE_LOCKED");
+  }
+  const ziweiCompleted = await api("/api/appraisals/complete", { appraisalId: ziweiReading.id }, ziweiWorkspace);
+  assert.equal(ziweiCompleted.status, 201);
+  const ziweiFrozen = ziweiCompleted.body.appraisal.snapshot.completedReadingReport.content.registeredDraft;
+  assert.equal(ziweiFrozen.pages[0].frames[0].segments[0].text, "紫微の保存済み編集本文");
+  assert.equal(ziweiFrozen.pages[0].frames[0].segments[0].originalText, ziweiSegment.originalText);
+  assert.equal(ziweiFrozen.pages[0].comment, "紫微の保存済みコメント");
+  const ziweiCompletedRead = (await api(`/api/appraisals/${ziweiReading.id}`, null, ziweiWorkspace)).body.session.snapshot;
+  assert.deepEqual(ziweiCompletedRead.completedReadingReport, ziweiCompleted.body.appraisal.snapshot.completedReadingReport);
+  console.log("Zi Wei real SQLite save/read/edit/complete: server recomputation, stored original text, Free four-page scope, immutable comments and reference lock PASS.");
+  sql("UPDATE usage_records SET plan_id='pro' WHERE workspace_id=?", [ziweiWorkspace]);
+  const largeInput = { ...ziweiReading.ziweiInput, includePartner: true, partner: { ...ziweiReading.ziweiInput.subject, calculationSex: "female" },
+    familyContext: "partners", selectedPalaceKeys: Object.keys(ZIWEI_PALACE_LABELS), selectedComparisonKeys: ["soul-position", "body-position", ...Object.keys(ZIWEI_PALACE_LABELS)] };
+  const completeSizes = [];
+  for (let index = 0; index < 3; index++) {
+    const largeReading = { ...ziweiReading, id: `ziwei_large_${index}`, ziweiInput: largeInput, ziweiPageComments: { "ZIW-01": `保存件${index}のコメント` } };
+    const largeSave = await api("/api/appraisals/save-draft", { appraisalId: largeReading.id, expectedDraftVersion: null, snapshot: largeReading }, ziweiWorkspace);
+    assert.equal(largeSave.status, 201);
+    assert.equal(largeSave.body.activeDraft.snapshot.ziweiRegisteredDraft.pages.length, 14);
+    const storedRow = sql("SELECT * FROM usage_records WHERE workspace_id=?", [ziweiWorkspace])[0];
+    assert.ok(JSON.parse(storedRow.active_draft_json).snapshotArchiveRef);
+    const size = [storedRow.active_draft_json, storedRow.completed_appraisals_json, storedRow.report_exports_json].reduce((total, text) => total + Buffer.byteLength(text || ""), 0);
+    assert.ok(size < 1800000);
+    const fullRead = await api(`/api/appraisals/${largeReading.id}`, null, ziweiWorkspace);
+    assert.equal(fullRead.body.session.snapshot.ziweiRegisteredDraft.pages.length, 14);
+    const largeCompleted = await api("/api/appraisals/complete", { appraisalId: largeReading.id }, ziweiWorkspace);
+    assert.equal(largeCompleted.status, 201);
+    completeSizes.push(Buffer.byteLength(JSON.stringify(largeCompleted.body.appraisal)));
+    const restored = (await api(`/api/appraisals/${largeReading.id}`, null, ziweiWorkspace)).body.session.snapshot.completedReadingReport;
+    assert.equal(restored.content.registeredDraft.pages[0].comment, `保存件${index}のコメント`);
+    assert.equal(restored.content.registeredDraft.pages[13].frames.length, 12);
+  }
+  assert.ok(completeSizes[0] + completeSizes[1] > 2000000, "the formerly inline accepted history would exceed the real D1 row limit");
+  const concurrencyReading = { ...ziweiReading, id: "ziwei_large_concurrency", ziweiInput: largeInput };
+  const concurrencySave = await api("/api/appraisals/save-draft", { appraisalId: concurrencyReading.id, snapshot: concurrencyReading, expectedDraftVersion: null }, ziweiWorkspace);
+  assert.equal(concurrencySave.status, 201);
+  holdReads = true;
+  const largeCompeting = await Promise.all(["A", "B"].map(text => api("/api/appraisals/save-draft", { appraisalId: concurrencyReading.id, expectedDraftVersion: concurrencySave.body.activeDraft.draftVersion,
+    snapshot: { ...concurrencyReading, ziweiPageComments: { "ZIW-01": text } } }, ziweiWorkspace)));
+  assert.deepEqual(largeCompeting.map(item => item.status).sort(), [201, 409]);
+  const largeWinner = (await api(`/api/appraisals/${concurrencyReading.id}`, null, ziweiWorkspace)).body.session.snapshot;
+  assert.ok(["A", "B"].includes(largeWinner.ziweiPageComments["ZIW-01"]));
+  assert.equal((await api(`/api/appraisals/${concurrencyReading.id}`, null, "different_ziwei_ws")).status, 404);
+  const ziweiExport = await api("/api/reports/export", { appraisalId: "ziwei_large_0", clientName: "差し替えを拒否する" }, ziweiWorkspace);
+  assert.equal(ziweiExport.status, 201);
+  const ziweiReportRead = (await api(`/api/reports/${ziweiExport.body.exportId}`, null, ziweiWorkspace)).body.report;
+  assert.equal(ziweiReportRead.reportSnapshot.readingSnapshot.completedReadingReport.content.registeredDraft.pages[0].comment, "保存件0のコメント");
+  const storedReports = JSON.parse(sql("SELECT report_exports_json FROM usage_records WHERE workspace_id=?", [ziweiWorkspace])[0].report_exports_json);
+  assert.ok(storedReports.find(report => report.exportId === ziweiExport.body.exportId).snapshotArchiveRef);
+  assert.equal((await api(`/api/reports/${ziweiExport.body.exportId}`, null, "different_ziwei_ws")).status, 404);
+  console.log("Zi Wei D1 2MB row boundary: three full Pro completions + next full draft, exact archive restoration, owner isolation and archived-draft CAS 201/409 PASS.");
   const retainedReport = await api("/api/reports/rep_immutable");
   assert.equal(retainedReport.body.report.reportSnapshot.resultSummary, "旧Reportの本文");
   console.log("Kigaku checkpoint: real Worker SQL/SQLite save and session restore PASS; synthetic identity/D1 transport; no production D1 or browser claim.");

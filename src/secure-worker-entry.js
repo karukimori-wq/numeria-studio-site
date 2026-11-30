@@ -3,6 +3,7 @@ import { handleNumerologyReviewRequest } from "./numerology-review-store.js";
 import { handleNumerologyReviewerRequest } from "./numerology-review-decisions.js";
 import { buildNumerologyRegisteredDraft } from "./numerology-registered-draft.js";
 import { reportPageDefinitionsFor } from "./report-page-definitions.js";
+import { buildZiweiRegisteredDraft } from "./ziwei-registered-draft.js";
 
 const ADMIN_PREVIEW_CONTRACT_VERSION = "numeria-admin-developer-preview.v3";
 
@@ -319,14 +320,15 @@ export default {
       if (request.method !== "GET") return json({ status: "error", errorCode: "METHOD_NOT_ALLOWED" }, { status: 405 });
       return json({ status: "success", previewOnly: true, publicationAllowed: false, subscriptionPlanUnaffected: true, definitions: reportPageDefinitionsFor("four-pillars", "pro") });
     }
-    if (url.pathname === "/api/numerology/page-draft") {
+    if (["/api/numerology/page-draft", "/api/ziwei/page-draft"].includes(url.pathname)) {
       const identity = await resolveVerifiedClerkIdentity(request, env, ctx);
       if (!identity.verified) return json({ status: "error", errorCode: "AUTH_SESSION_REQUIRED" }, { status: 401 });
       if (request.method !== "POST") return json({ status: "error", errorCode: "METHOD_NOT_ALLOWED" }, { status: 405 });
       let body;
       try {
         const raw = await request.text();
-        if (raw.length > 120000) return json({ status: "error", errorCode: "INPUT_TOO_LARGE" }, { status: 413 });
+        const limit = url.pathname === "/api/ziwei/page-draft" ? 8 * 1024 * 1024 : 120000;
+        if ((url.pathname === "/api/ziwei/page-draft" ? new TextEncoder().encode(raw).length : raw.length) > limit) return json({ status: "error", errorCode: "INPUT_TOO_LARGE" }, { status: 413 });
         body = JSON.parse(raw);
       } catch { return json({ status: "error", errorCode: "INVALID_JSON" }, { status: 400 }); }
       const headers = authForwardHeaders(request, identity.workspaceId);
@@ -335,8 +337,19 @@ export default {
       const usage = await usageResponse.json().catch(() => ({}));
       if (!usageResponse.ok || usage.userId !== identity.userId || usage.workspaceId !== identity.workspaceId) return json({ status: "error", errorCode: "PLAN_SCOPE_UNAVAILABLE" }, { status: 503 });
       const planId = usage.usage?.planId === "pro" ? "pro" : "free";
-      const draft = await buildNumerologyRegisteredDraft(body?.snapshot, planId);
-      if (!draft) return json({ status: "error", errorCode: "NUMEROLOGY_READING_REQUIRED" }, { status: 422 });
+      let originalDraft = null;
+      let ziweiReading = null;
+      if (url.pathname === "/api/ziwei/page-draft" && typeof body?.snapshot?.id === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,139}$/.test(body.snapshot.id)) {
+        const savedResponse = await appWorker.fetch(new Request(new URL(`/api/appraisals/${encodeURIComponent(body.snapshot.id)}`, request.url), { headers }), env, ctx);
+        const saved = await savedResponse.json().catch(() => ({}));
+        if (savedResponse.ok && saved.session?.id === body.snapshot.id && saved.session.snapshot?.divination === "zi-wei-dou-shu") {
+          originalDraft = saved.session.snapshot.ziweiRegisteredDraft || null;
+          ziweiReading = { ...body.snapshot, id: saved.session.id, divination: "zi-wei-dou-shu",
+            selectedCustomerId: saved.session.snapshot.selectedCustomerId || null, name: saved.session.snapshot.name || null };
+        }
+      }
+      const draft = url.pathname === "/api/ziwei/page-draft" ? await buildZiweiRegisteredDraft(ziweiReading, planId, { originalDraft }) : await buildNumerologyRegisteredDraft(body?.snapshot, planId);
+      if (!draft) return json({ status: "error", errorCode: url.pathname === "/api/ziwei/page-draft" ? "ZIWEI_READING_REQUIRED" : "NUMEROLOGY_READING_REQUIRED" }, { status: 422 });
       return json({ status: "success", planId, draft });
     }
     const reviewerMatch = url.pathname.match(/^\/api\/admin\/numerology-reviews\/([^/]+)$/);
