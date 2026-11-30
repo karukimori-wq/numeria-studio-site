@@ -3,12 +3,15 @@ import { withNumerologyRegisteredSelection } from "./numerology-registered-draft
 import { withFourPillarsCalculationCheckpoint } from "./four-pillars-calculation-checkpoint.js";
 import { withKigakuCalculationCheckpoint } from "./kigaku-calculation-checkpoint.js";
 import { createTarotReadingSnapshot, restoreTarotEditor } from "./tarot-reading-draft.js";
+import { withZiweiCalculationCheckpoint } from "./ziwei-page-data.js";
+import { buildZiweiRegisteredDraft, compactZiweiOriginalDraft } from "./ziwei-registered-draft.js";
 
 export function readingReferenceConflict(previous, incoming) {
   if (!incoming) return null;
   for (const [inputKey, calculationKey, referenceKey, code] of [
     ["kigakuInput", "kigakuCalculation", "referenceInstant", "KIGAKU_REFERENCE_LOCKED"],
     ["fourPillarsInput", "fourPillarsCalculation", "referenceDate", "FOUR_PILLARS_REFERENCE_LOCKED"],
+    ["ziweiInput", "ziweiCalculation", "referenceDate", "ZIWEI_REFERENCE_LOCKED"],
   ]) {
     const fixed = previous?.[inputKey]?.[referenceKey] || previous?.[calculationKey]?.source?.[referenceKey];
     if (fixed && incoming?.[inputKey]?.[referenceKey] !== fixed) return code;
@@ -18,12 +21,36 @@ export function readingReferenceConflict(previous, incoming) {
 
 // A saved calculation is derived data. Client-supplied values and approval
 // fields never become authority merely because a Session is completed.
-export async function calculateReadingSnapshot(snapshot, { id, methodKey, planId = "free" } = {}) {
+export async function calculateReadingSnapshot(snapshot, { id, methodKey, planId = "free", previousSnapshot = null } = {}) {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return null;
   let reading = { ...snapshot, id, divination: methodKey };
   delete reading.completedReadingReport;
+  delete reading.ziweiRegisteredDraft;
+  delete reading.ziweiOriginalDrafts;
   reading = withNumerologyCalculationCheckpoint(reading);
   reading = withFourPillarsCalculationCheckpoint(withKigakuCalculationCheckpoint(reading));
+  reading = withZiweiCalculationCheckpoint(reading);
+  if (methodKey === "zi-wei-dou-shu") {
+    const origins = {};
+    for (const original of Object.values(previousSnapshot?.ziweiOriginalDrafts || {})) {
+      const compact = compactZiweiOriginalDraft(original);
+      if (compact?.sessionId === id) origins[compact.sourceRevision] = compact;
+    }
+    reading.ziweiRegisteredDraft = await buildZiweiRegisteredDraft(reading, planId,
+      { originalDraft: previousSnapshot?.ziweiRegisteredDraft, originalDrafts: origins });
+    const current = compactZiweiOriginalDraft(reading.ziweiRegisteredDraft);
+    if (current) {
+      const prior = origins[current.sourceRevision];
+      const pages = new Map((prior?.pages || []).map(page => [page.pageDefinitionId, page]));
+      for (const page of current.pages) {
+        const frames = new Map((pages.get(page.pageDefinitionId)?.frames || []).map(frame => [frame.frameId, frame]));
+        for (const frame of page.frames) frames.set(frame.frameId, frame);
+        pages.set(page.pageDefinitionId, { ...page, frames: [...frames.values()] });
+      }
+      origins[current.sourceRevision] = { ...current, pages: [...pages.values()] };
+    }
+    reading.ziweiOriginalDrafts = origins;
+  }
   if (methodKey === "tarot") {
     const editor = restoreTarotEditor(reading);
     const captured = createTarotReadingSnapshot({ id, customer: { id: reading.selectedCustomerId, name: reading.name, birthday: reading.birthday }, editor });

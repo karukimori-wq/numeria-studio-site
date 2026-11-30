@@ -2,6 +2,7 @@ import { createUsageSnapshot, evaluateUsageLimit, getBillingMonth, isUnlimited, 
 import { growthEngineHandoffContract, normalizeGrowthEngineExternalReferences } from "./growth-handoff.js";
 import { calculateReadingSnapshot, readingReferenceConflict } from "./reading-calculation.js";
 import { freezeCompletedReadingReport, completedReadingExportBody } from "./completed-reading-report.js";
+import { archiveUsagePayloads, hydrateArchivedReading, USAGE_STORAGE_FIELDS } from "./reading-snapshot-archive.js";
 
 const APP_VERSION = "0.3.12-report-delivery-status";
 const PLAN_CONTRACT_VERSION = "free-pro-business-preparing.v1";
@@ -100,7 +101,7 @@ function normalizeRecord(record = {}, billingMonth = getBillingMonth()) {
 }
 
 function recordFromD1Row(row, billingMonth = getBillingMonth()) {
-  return normalizeRecord({
+  const record = normalizeRecord({
     planId: row.plan_id,
     monthlyAppraisals: row.monthly_appraisals,
     appraisalClients: row.appraisal_clients,
@@ -112,6 +113,8 @@ function recordFromD1Row(row, billingMonth = getBillingMonth()) {
     completedAppraisals: safeJsonParse(row.completed_appraisals_json, []),
     reportExports: safeJsonParse(row.report_exports_json, []),
   }, billingMonth);
+  record[USAGE_STORAGE_FIELDS] = { activeDraft: row.active_draft_json, reportExports: row.report_exports_json, completedIds: row.completed_appraisal_ids_json };
+  return record;
 }
 
 async function loadUsageRecord(env = {}, workspaceId, userId) {
@@ -122,7 +125,11 @@ async function loadUsageRecord(env = {}, workspaceId, userId) {
     const row = await d1.prepare(
       `SELECT * FROM usage_records WHERE scope_key = ? LIMIT 1`
     ).bind(key).first();
-    if (row) return recordFromD1Row(row, billingMonth);
+    if (row) {
+      const record = recordFromD1Row(row, billingMonth);
+      record.activeDraft = await hydrateArchivedReading(d1, workspaceId, userId, record.activeDraft);
+      return record;
+    }
   }
   return normalizeRecord(getRecord(workspaceId, userId), billingMonth);
 }
@@ -132,6 +139,8 @@ async function saveUsageRecord(env = {}, workspaceId, userId, record, draftGuard
   const key = scopeKey(workspaceId, userId, normalized.billingMonth);
   const d1 = getD1Binding(env);
   if (d1 && typeof d1.prepare === "function") {
+    const stored = await archiveUsagePayloads(d1, workspaceId, userId, normalized);
+    const priorStorage = record[USAGE_STORAGE_FIELDS];
     const statement = d1.prepare(`
       INSERT INTO usage_records (
         scope_key, workspace_id, user_id, billing_month, plan_id,
@@ -176,18 +185,19 @@ async function saveUsageRecord(env = {}, workspaceId, userId, record, draftGuard
       normalized.appraisalClients,
       normalized.inProgressAppraisals,
       JSON.stringify(normalized.appraisalClientProfiles),
-      normalized.activeDraft ? JSON.stringify(normalized.activeDraft) : null,
+      stored.activeDraft,
       JSON.stringify(normalized.completedAppraisalIds),
-      JSON.stringify(normalized.completedAppraisals),
-      JSON.stringify(normalized.reportExports),
+      stored.completedAppraisals,
+      stored.reportExports,
       new Date().toISOString(),
-      ...(draftGuard ? [draftGuard.report ? JSON.stringify(draftGuard.reports) : draftGuard.previousDraft ? JSON.stringify(draftGuard.previousDraft) : null] : []),
-      ...(draftGuard?.completion ? [JSON.stringify(draftGuard.completedIds), draftGuard.monthly] : []),
+      ...(draftGuard ? [draftGuard.report ? priorStorage?.reportExports ?? JSON.stringify(draftGuard.reports) : priorStorage?.activeDraft ?? (draftGuard.previousDraft ? JSON.stringify(draftGuard.previousDraft) : null)] : []),
+      ...(draftGuard?.completion ? [priorStorage?.completedIds ?? JSON.stringify(draftGuard.completedIds), draftGuard.monthly] : []),
     );
     const result = draftGuard?.event
       ? (await d1.batch([statement, await saveReportEvent(env, workspaceId, userId, normalized, draftGuard.event, true)]))[0]
       : await statement.run();
     if (draftGuard && result.meta?.changes !== 1) return null;
+    normalized[USAGE_STORAGE_FIELDS] = { activeDraft: stored.activeDraft, reportExports: stored.reportExports, completedIds: JSON.stringify(normalized.completedAppraisalIds) };
   } else if (draftGuard) {
     const current = getRecord(workspaceId, userId);
     if (draftGuard.report) {
@@ -2313,7 +2323,7 @@ async function handleApi(request, env = {}, ctx = null) {
         sessionId,
       }, { status: 403 });
     }
-    const restorableSession = withRestorableSnapshot(record, resolved.session);
+    const restorableSession = withRestorableSnapshot(record, await hydrateArchivedReading(getD1Binding(env), workspaceId, userId, resolved.session));
     const clientRef = sessionClientRef(record, restorableSession);
     const client = clientRef
       ? (record.appraisalClientProfiles || []).find((item) => item?.id === clientRef) || null
@@ -2405,8 +2415,8 @@ async function handleApi(request, env = {}, ctx = null) {
       workspaceId,
       userId,
       reportId,
-      report,
-      session: linked?.session || null,
+      report: await hydrateArchivedReading(getD1Binding(env), workspaceId, userId, report),
+      session: linked ? await hydrateArchivedReading(getD1Binding(env), workspaceId, userId, linked.session) : null,
       sessionState: linked?.sessionState || null,
       clientRef,
       client,
@@ -2606,18 +2616,8 @@ async function handleApi(request, env = {}, ctx = null) {
       return json({ status: "error", errorCode: decision.reason, message: decision.message, upgradeBenefit: decision.upgradeBenefit, usage: snapshot }, { status: 402 });
     }
     const previousDraft = isSameDraft ? currentDraft : null;
-    const fixedKigakuReference = previousDraft?.snapshot?.kigakuInput?.referenceInstant
-      || previousDraft?.snapshot?.kigakuCalculation?.source?.referenceInstant || null;
-    if (fixedKigakuReference && body.snapshot && body.snapshot.kigakuInput?.referenceInstant !== fixedKigakuReference) {
-      return json({ status: "error", errorCode: "KIGAKU_REFERENCE_LOCKED", message: "保存済み基準日時は変更できません。新規鑑定を作成してください。" }, { status: 409 });
-    }
-
-    const fixedFourPillarsReference = previousDraft?.snapshot?.fourPillarsInput?.referenceDate
-      || previousDraft?.snapshot?.fourPillarsCalculation?.source?.referenceDate || null;
-    if (fixedFourPillarsReference && body.snapshot && body.snapshot.fourPillarsInput?.referenceDate !== fixedFourPillarsReference) {
-      return json({ status: "error", errorCode: "FOUR_PILLARS_REFERENCE_LOCKED", message: "保存済み基準日は変更できません。新規鑑定を作成してください。" }, { status: 409 });
-    }
-
+    const referenceConflict = readingReferenceConflict(previousDraft?.snapshot, body.snapshot);
+    if (referenceConflict) return json({ status: "error", errorCode: referenceConflict, message: "保存済みの基準日は変更できません。新規鑑定を作成してください。" }, { status: 409 });
     record.activeDraft = {
       id: appraisalId,
       draftVersion: crypto.randomUUID(),
@@ -2629,7 +2629,7 @@ async function handleApi(request, env = {}, ctx = null) {
       notes: String(body.notes ?? previousDraft?.notes ?? "").trim(),
       resultSummary: String(body.resultSummary ?? previousDraft?.resultSummary ?? "").trim(),
       snapshot: body.snapshot && typeof body.snapshot === "object"
-        ? await calculateReadingSnapshot(body.snapshot, { id: appraisalId, methodKey: String(body.divination ?? body.snapshot?.divination ?? previousDraft?.divination ?? "numerology").trim(), planId: effectiveRecord.planId })
+        ? await calculateReadingSnapshot(body.snapshot, { id: appraisalId, methodKey: String(body.divination ?? body.snapshot?.divination ?? previousDraft?.divination ?? "numerology").trim(), planId: effectiveRecord.planId, previousSnapshot: previousDraft?.snapshot })
         : previousDraft?.snapshot || null,
       externalReferences: normalizeGrowthEngineExternalReferences(body) || previousDraft?.externalReferences || null,
       updatedAt: new Date().toISOString(),
@@ -2651,7 +2651,7 @@ async function handleApi(request, env = {}, ctx = null) {
     const requestedId = body.appraisalId || body.id;
     const existingCompletion = requestedId && (record.completedAppraisals || []).find(item => item.id === requestedId);
     if (existingCompletion) {
-      return json({ status: "success", appraisalId: requestedId, appraisal: existingCompletion,
+      return json({ status: "success", appraisalId: requestedId, appraisal: await hydrateArchivedReading(getD1Binding(env), workspaceId, userId, existingCompletion),
         alreadyCompleted: true, usage: usageResponse(effectiveRecord) });
     }
     const snapshot = usageResponse(effectiveRecord);
@@ -2676,7 +2676,7 @@ async function handleApi(request, env = {}, ctx = null) {
     const referenceConflict = readingReferenceConflict(currentDraft?.snapshot, body.snapshot);
     if (referenceConflict) return json({ status: "error", errorCode: referenceConflict, message: "保存済みの基準日は変更できません。新規鑑定を作成してください。" }, { status: 409 });
     const completedReading = await calculateReadingSnapshot(body.snapshot && typeof body.snapshot === "object" ? body.snapshot : currentDraft?.snapshot,
-      { id: appraisalId, methodKey: String(body.divination || body.snapshot?.divination || currentDraft?.divination || "numerology").trim(), planId: effectiveRecord.planId });
+      { id: appraisalId, methodKey: String(body.divination || body.snapshot?.divination || currentDraft?.divination || "numerology").trim(), planId: effectiveRecord.planId, previousSnapshot: currentDraft?.snapshot });
     const completedAppraisal = {
       id: appraisalId,
       clientName: String(body.clientName || currentDraft?.clientName || "未設定").trim(),
@@ -2785,7 +2785,7 @@ async function handleApi(request, env = {}, ctx = null) {
     const completedSession = body.appraisalId ? sessionById(record, body.appraisalId) : null;
     if (body.appraisalId && !completedSession) return json({ status: "error", errorCode: "APPRAISAL_NOT_FOUND" }, { status: 404 });
     if (completedSession?.sessionState === "completed" && snapshot.lockedCompletedAppraisalIds.includes(body.appraisalId)) return json({ status: "error", errorCode: "REPORT_EXPORT_LOCKED" }, { status: 403 });
-    const exportBody = completedSession ? completedReadingExportBody(completedSession.session, body) : body;
+    const exportBody = completedSession ? completedReadingExportBody(await hydrateArchivedReading(getD1Binding(env), workspaceId, userId, completedSession.session), body) : body;
     const reportSnapshot = createReportSnapshot({
       exportId,
       reportType,
@@ -2954,7 +2954,12 @@ export default {
       return publicPageResponse(request, env, url.pathname);
     }
     if (url.pathname.startsWith("/api/")) {
-      return handleApi(request, env, ctx);
+      try { return await handleApi(request, env, ctx); }
+      catch (error) {
+        if (["READING_SNAPSHOT_TOO_LARGE", "USAGE_HISTORY_METADATA_TOO_LARGE"].includes(error?.message)) return json({ status: "error", errorCode: error.message, message: "鑑定書の保存容量を超えています。本文を保持したまま、内容を分けて保存してください。" }, { status: 413 });
+        if (typeof error?.message === "string" && error.message.startsWith("READING_SNAPSHOT_ARCHIVE_")) return json({ status: "error", errorCode: "READING_ARCHIVE_UNAVAILABLE", message: "保存済みの鑑定内容を読み込めませんでした。内容を変更せず再試行してください。" }, { status: 503 });
+        throw error;
+      }
     }
     if (
       ["GET", "HEAD"].includes(request.method)

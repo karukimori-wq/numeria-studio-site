@@ -26,7 +26,7 @@ const figureDataChecks = {
   "FIG-GEO": d => d.mode === "manual-direction" && directions.includes(d.direction) && d.showGeographicalMap === false && d.latitude == null && d.longitude == null && d.distance == null && nonempty(d.originLabel) && nonempty(d.destinationLabel) && d.assessment && nonempty(d.assessment.year) && nonempty(d.assessment.month),
 };
 
-export function validateReportFigure(figure, { allowExample = false } = {}) {
+export function validateReportFigure(figure, { allowExample = false, allowDraftChart = false } = {}) {
   if (!figure || figure.schemaVersion !== "ns.figure.v1" || !Object.hasOwn(REPORT_FIGURE_TYPES, figure.type)) return { ok: false, code: "FIGURE_CONTRACT_INVALID" };
   if (typeof figureDataChecks[figure.type] !== "function" || typeof figureRenderers[figure.type] !== "function") return { ok: false, code: "FIGURE_RENDERER_UNCONNECTED" };
   if (figure.exampleOnly === true && !allowExample) return { ok: false, code: "FIGURE_SAMPLE_FORBIDDEN" };
@@ -37,7 +37,14 @@ export function validateReportFigure(figure, { allowExample = false } = {}) {
   if (figure.state === "ready" && (!figure.data || !figureDataChecks[figure.type](figure.data))) return { ok: false, code: "FIGURE_DATA_INVALID" };
   // The approved JSON only defines partial examples for these two modes.
   // Do not invent a full-chart schema or promote a renamed sample to production.
-  if (!allowExample && figure.state === "ready" && ["FIG-ASTRO", "FIG-ZIW"].includes(figure.type)) return { ok: false, code: "FULL_CHART_CONTRACT_UNCONNECTED" };
+  if (!allowExample && figure.state === "ready" && ["FIG-ASTRO", "FIG-ZIW"].includes(figure.type)) {
+    const draft = allowDraftChart && figure.type === "FIG-ZIW" && figure.publicationAllowed === false && figure.draftOnly === true
+      && figure.data.schemaVersion === "ns.ziwei.chart.v1" && ["natal", "decadal", "yearly"].includes(figure.data.scope)
+      && figure.data.palaces.every(p => "子丑寅卯辰巳午未申酉戌亥".includes(p.branch) && p.branch.length === 1 && nonempty(p.palaceKey)
+        && listOf(p.placements, star => star && nonempty(star.starKey) && nonempty(star.label) && nonempty(star.sourceCollection) && nonempty(star.scope)))
+      && listOf(figure.data.highlightPalaceKeys, key => figure.data.palaces.some(p => p.palaceKey === key));
+    if (!draft) return { ok: false, code: "FULL_CHART_CONTRACT_UNCONNECTED" };
+  }
   if (figure.state === "ready" && figure.data.legend !== undefined && !listOf(figure.data.legend, item => item && nonempty(item.kind) && nonempty(item.label))) return { ok: false, code: "FIGURE_LEGEND_INVALID" };
   if (figure.state === "ready" && figure.type === "FIG-GEO" && figure.data.assessment.yearReasons !== undefined && !listOf(figure.data.assessment.yearReasons, nonempty)) return { ok: false, code: "FIGURE_DATA_INVALID" };
   if (figure.state === "empty" && !["FIG-RELATION", "FIG-TIME", "FIG-TABLE", "FIG-DIRECTION", "FIG-GEO"].includes(figure.type)) return { ok: false, code: "FIGURE_EMPTY_FORBIDDEN" };
@@ -68,6 +75,13 @@ const figureRenderers = {
     return `<p>カバレッジ：${figureEscape(d.coverage)} / ${figureEscape(d.instant)}</p>` + svgWrap(`<circle cx="320" cy="245" r="190" fill="none" stroke="currentColor"/>` + Array.from({ length: 12 }, (_, i) => svgLine(...pos(i * 30, 155), ...pos(i * 30, 190)) + svgText(...pos(i * 30 + 15, 215), `${i * 30}°`, 11)).join("") + d.planets.map((p, i) => { const [x, y] = pos(p.longitude, 130 + (i % 2) * 25); return `<circle cx="${x}" cy="${y}" r="4" fill="currentColor"/>${svgText(x, y - 10, p.body, 10)}`; }).join("")) + listMarkup(d.planets.map(p => `${p.body}: ${p.longitude}°`)) + `<p>ハウス：${d.houses == null ? "未算出" : figureEscape(JSON.stringify(d.houses))} / 軸：${d.axes == null ? "未算出" : figureEscape(JSON.stringify(d.axes))}</p>`;
   },
   "FIG-ZIW": d => {
+    if (d.schemaVersion === "ns.ziwei.chart.v1") {
+      const slots = { "巳": [1, 1], "午": [2, 1], "未": [3, 1], "申": [4, 1], "酉": [4, 2], "戌": [4, 3], "亥": [4, 4], "子": [3, 4], "丑": [2, 4], "寅": [1, 4], "卯": [1, 3], "辰": [1, 2] };
+      return `<p>${figureEscape(d.coverage)}</p><div class="nf-ziwei-grid">${d.palaces.map(p => {
+        const [column, row] = slots[p.branch];
+        return `<section class="nf-ziwei-palace${d.highlightPalaceKeys.includes(p.palaceKey) ? " nf-ziwei-focus" : ""}" style="grid-column:${column};grid-row:${row}"><strong>${figureEscape(p.label)} ${figureEscape(p.branch)}${p.isBodyPalace ? "（身宮）" : ""}</strong><p>${p.majorStars.length ? p.majorStars.map(figureEscape).join("・") : "主星なし"}</p><small>${Object.entries({minorStars:"補助星",adjectiveStars:"雑曜",changsheng12:"長生十二神",boshi12:"博士十二神",jiangqian12:"将前十二神",suiqian12:"歳前十二神","yearly.stars":"流年星","decadal.stars":"大限星"}).map(([collection,label])=>{const stars=p.placements.filter(star=>star.sourceCollection===collection);return stars.length?`${label}：${stars.map(star=>figureEscape(star.label)).join("・")}`:""}).filter(Boolean).join("<br>")}</small>${p.transformations?.length ? `<p>${p.transformations.map(item => `${figureEscape(item.label)}：${figureEscape(item.starLabel)}`).join("・")}</p>` : ""}</section>`;
+      }).join("")}</div>`;
+    }
     const positions = [[0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [3, 3], [2, 3], [1, 3], [0, 3], [0, 2], [0, 1]];
     return `<p>カバレッジ：${figureEscape(d.coverage)}</p>` + svgWrap(d.palaces.map((p, i) => { const [x, y] = positions[i].map(v => v * 120); return `<g transform="translate(${80 + x},${10 + y})"><rect width="120" height="120" fill="white" stroke="currentColor"/>${svgText(60, 23, `${p.label} ${p.branch}`, 12)}${p.majorStars.length ? p.majorStars.map((s, j) => svgText(60, 48 + j * 18, s, 12)).join("") : svgText(60, 65, "主星なし", 12)}</g>`; }).join(""));
   },
@@ -78,7 +92,7 @@ const figureRenderers = {
   "FIG-GEO": d => `<p>指定方位の確認図（手動指定）</p>` + svgWrap(`<circle cx="320" cy="245" r="150" fill="none" stroke="currentColor"/>${directions.map((direction, i) => { const angle = (i * 45 - 90) * Math.PI / 180, x = 320 + 175 * Math.cos(angle), y = 245 + 175 * Math.sin(angle); return svgText(x, y, direction, 16) + (direction === d.direction ? svgLine(320, 245, 320 + 145 * Math.cos(angle), 245 + 145 * Math.sin(angle)) : ""); }).join("")}${svgText(320, 250, "出発地", 14)}`) + `<p>${figureEscape(d.originLabel)} → ${figureEscape(d.destinationLabel)}：${figureEscape(d.direction)}</p><p>年盤：${figureEscape(d.assessment.year)} / 月盤：${figureEscape(d.assessment.month)}</p>` + listMarkup(d.assessment.yearReasons || []) + `<p>座標・距離は使用しません。</p>`,
 };
 
-export const REPORT_FIGURE_CSS = `.ns-figure{color:var(--figure-ink,#44304f);background:white;padding:12px;margin:12px 0;max-width:100%;overflow-wrap:anywhere;font:14px/1.6 system-ui}.ns-figure svg{color:inherit}.ns-figure figcaption{font-weight:700}.ns-figure table{border-collapse:collapse;width:100%}.ns-figure th,.ns-figure td{border:1px solid #aaa;padding:6px}.ns-figure thead{display:table-header-group}.ns-figure tr,.nf-card,.nf-results>div,.nf-timeline>li{break-inside:avoid}.ns-figure small{display:block}.nf-results,.nf-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:12px}.nf-results>div,.nf-card{border:1px solid currentColor;border-radius:8px;padding:12px;text-align:center}.nf-card{display:grid;min-height:130px;align-content:center;gap:10px}.nf-results dd{margin:0;font-size:24px}.nf-current{font-weight:bold;border-left:4px solid currentColor}.nf-sample{border:2px dashed currentColor;padding:4px}.ns-figure[data-figure-type='FIG-MAP'],.ns-figure[data-figure-type='FIG-SPREAD'],.ns-figure[data-figure-type='FIG-ASTRO'],.ns-figure[data-figure-type='FIG-ZIW']{break-inside:avoid;grid-column:1/-1}`;
+export const REPORT_FIGURE_CSS = `.nf-ziwei-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,auto);gap:2px}.nf-ziwei-palace{border:1px solid currentColor;padding:5px;min-width:0;font-size:11px;line-height:1.5}.nf-ziwei-palace p{margin:3px 0}.nf-ziwei-palace small{font-size:9px}.nf-ziwei-focus{background:#f7efda}.nf-ziwei-palace strong{font-size:11px}.ns-figure{color:var(--figure-ink,#44304f);background:white;padding:12px;margin:12px 0;max-width:100%;overflow-wrap:anywhere;font:14px/1.6 system-ui}.ns-figure svg{color:inherit}.ns-figure figcaption{font-weight:700}.ns-figure table{border-collapse:collapse;width:100%}.ns-figure th,.ns-figure td{border:1px solid #aaa;padding:6px}.ns-figure thead{display:table-header-group}.ns-figure tr,.nf-card,.nf-results>div,.nf-timeline>li{break-inside:avoid}.ns-figure small{display:block}.nf-results,.nf-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:12px}.nf-results>div,.nf-card{border:1px solid currentColor;border-radius:8px;padding:12px;text-align:center}.nf-card{display:grid;min-height:130px;align-content:center;gap:10px}.nf-results dd{margin:0;font-size:24px}.nf-current{font-weight:bold;border-left:4px solid currentColor}.nf-sample{border:2px dashed currentColor;padding:4px}.ns-figure[data-figure-type='FIG-MAP'],.ns-figure[data-figure-type='FIG-SPREAD'],.ns-figure[data-figure-type='FIG-ASTRO'],.ns-figure[data-figure-type='FIG-ZIW']{break-inside:avoid;grid-column:1/-1}`;
 
 export function renderReportFigure(figure, options = {}) {
   const validation = validateReportFigure(figure, options);

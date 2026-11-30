@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { ZIWEI_PALACE_LABELS } from "../src/ziwei-fixed-tables.js";
 
 const assetDirectory = "dist/assets";
 const asset = readdirSync(assetDirectory).find((file) => /^numeria-app-runtime-.*\.js$/.test(file)) || "numeria-app-Cckhajir.js";
@@ -45,5 +46,6 @@ const layoutRuntime = readFileSync("src/report-physical-page-plan.js", "utf8")
   .replace("export function ", "function ")
   + "\nwindow.NumeriaPhysicalPagePlan={createPhysicalPagePlan,A4_LAYOUT_CONTRACT_VERSION};\n";
 const tarotRuntime = ["src/tarot-calculator.js", "src/tarot-reading-draft.js"].map(path => readFileSync(path, "utf8").replace(/^import .*;\s*/gm, "").replaceAll("export const ", "const ").replaceAll("export async function ", "async function ").replaceAll("export function ", "function ")).join("\n");
-writeFileSync(target, source + layoutRuntime + pageCommentRuntime + hydrationRuntime + resultContractRuntime + availabilityRuntime + catalogViewRuntime + visualSlotRuntime + numerologyRuntime + tarotRuntime + figureRuntime + runtime);
+const ziweiRuntime = `\nconst ZIWEI_PALACE_LABELS=${JSON.stringify(ZIWEI_PALACE_LABELS)};\n` + readFileSync("src/ziwei-draft-renderer.js", "utf8").replace(/^import .*;\s*/gm, "").replaceAll("export const ", "const ").replaceAll("export function ", "function ") + readFileSync("scripts/ziwei-input-form-runtime.js", "utf8");
+writeFileSync(target, source + layoutRuntime + pageCommentRuntime + hydrationRuntime + resultContractRuntime + availabilityRuntime + catalogViewRuntime + visualSlotRuntime + numerologyRuntime + tarotRuntime + figureRuntime + ziweiRuntime + runtime);
 console.log(`Block editor v2 patched into ${target}.`);

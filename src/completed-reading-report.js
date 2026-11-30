@@ -1,4 +1,5 @@
 import { buildNumerologyRegisteredDraft } from "./numerology-registered-draft.js";
+import { buildZiweiRegisteredDraft } from "./ziwei-registered-draft.js";
 
 export const COMPLETED_READING_REPORT_VERSION = "numeria.completed-reading-report.v1";
 
@@ -8,12 +9,21 @@ export async function freezeCompletedReadingReport(reading, planId) {
   if (!reading) return null;
   const { completedReadingReport: ignored, ...input } = reading;
   const registeredDraft = input.divination === "numerology" && input.numerologyRegisteredPagesEnabled === true
-    ? await buildNumerologyRegisteredDraft(input, planId) : null;
-  const content = structuredClone({ reading: input, registeredDraft });
+    ? await buildNumerologyRegisteredDraft(input, planId) : input.divination === "zi-wei-dou-shu" ? await buildZiweiRegisteredDraft(input, planId, { originalDraft: input.ziweiRegisteredDraft, originalDrafts: input.ziweiOriginalDrafts }) : null;
+  const contentReading = { ...input };
+  const completedReading = { ...input };
+  if (input.divination === "zi-wei-dou-shu") {
+    // The fixed report already carries the rendered chart/text values. Avoid
+    // storing another two complete copies of this large draft in the D1 cell.
+    delete contentReading.ziweiRegisteredDraft; delete contentReading.ziweiCalculation;
+    delete contentReading.ziweiOriginalDrafts;
+    delete completedReading.ziweiRegisteredDraft;
+  }
+  const content = structuredClone({ reading: contentReading, registeredDraft });
   const bytes = new TextEncoder().encode(JSON.stringify(content));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const contentHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-  return { ...input, completedReadingReport: { schemaVersion: COMPLETED_READING_REPORT_VERSION,
+  return { ...completedReading, completedReadingReport: { schemaVersion: COMPLETED_READING_REPORT_VERSION,
     sessionId: input.id, methodKey: input.divination, contentHash, content,
     // Immutable storage does not constitute a mathematical/editorial approval.
     verificationState: "review-required", publicationAllowed: false } };
