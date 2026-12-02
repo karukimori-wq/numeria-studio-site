@@ -2673,6 +2673,9 @@ async function handleApi(request, env = {}, ctx = null) {
       completedIds: [...record.completedAppraisalIds], monthly: record.monthlyAppraisals };
     const completedAt = new Date().toISOString();
     const currentDraft = record.activeDraft;
+    if (Object.hasOwn(body, "expectedDraftVersion") && body.expectedDraftVersion !== (currentDraft?.draftVersion ?? null)) {
+      return json({ status: "error", errorCode: "DRAFT_VERSION_CONFLICT", message: "保存内容が更新されています。鑑定を開き直してください。" }, { status: 409 });
+    }
     const referenceConflict = readingReferenceConflict(currentDraft?.snapshot, body.snapshot);
     if (referenceConflict) return json({ status: "error", errorCode: referenceConflict, message: "保存済みの基準日は変更できません。新規鑑定を作成してください。" }, { status: 409 });
     const completedReading = await calculateReadingSnapshot(body.snapshot && typeof body.snapshot === "object" ? body.snapshot : currentDraft?.snapshot,

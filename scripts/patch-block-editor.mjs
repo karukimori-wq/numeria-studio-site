@@ -1,3 +1,5 @@
+import { TAROT_ASSETS } from "../src/tarot-asset-data.js";
+import { TAROT_CARD_NAMES, TAROT_POSITION_LABELS } from "../src/tarot-copy-data.js";
 import { ASTROLOGY_BODY_LABELS } from "../src/astrology-page-copy.js";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { ZIWEI_PALACE_LABELS } from "../src/ziwei-fixed-tables.js";
@@ -49,5 +51,6 @@ const layoutRuntime = readFileSync("src/report-physical-page-plan.js", "utf8")
 const tarotRuntime = ["src/tarot-calculator.js", "src/tarot-reading-draft.js"].map(path => readFileSync(path, "utf8").replace(/^import .*;\s*/gm, "").replaceAll("export const ", "const ").replaceAll("export async function ", "async function ").replaceAll("export function ", "function ")).join("\n");
 const ziweiRuntime = `\nconst ZIWEI_PALACE_LABELS=${JSON.stringify(ZIWEI_PALACE_LABELS)};\n` + readFileSync("src/ziwei-draft-renderer.js", "utf8").replace(/^import .*;\s*/gm, "").replaceAll("export const ", "const ").replaceAll("export function ", "function ") + readFileSync("scripts/ziwei-input-form-runtime.js", "utf8");
 const astrologyRuntime = `\nconst ASTROLOGY_BODY_LABELS=${JSON.stringify(ASTROLOGY_BODY_LABELS)};\n` + readFileSync("src/astrology-draft-renderer.js", "utf8").replace(/^import .*;\s*/gm, "").replaceAll("export const ", "const ").replaceAll("export function ", "function ") + readFileSync("scripts/astrology-input-form-runtime.js", "utf8");
-writeFileSync(target, source + layoutRuntime + pageCommentRuntime + hydrationRuntime + resultContractRuntime + availabilityRuntime + catalogViewRuntime + visualSlotRuntime + numerologyRuntime + tarotRuntime + figureRuntime + ziweiRuntime + astrologyRuntime + runtime);
+const tarotRegisteredRuntime = `\nconst TAROT_ASSETS=${JSON.stringify(TAROT_ASSETS)};\nconst TAROT_CARD_NAMES=${JSON.stringify(TAROT_CARD_NAMES)};\nconst TAROT_POSITION_LABELS=${JSON.stringify(TAROT_POSITION_LABELS)};\n` + readFileSync("src/tarot-draft-renderer.js", "utf8").replace(/^import .*;\s*/gm, "").replaceAll("export const ", "const ").replaceAll("export function ", "function ") + readFileSync("scripts/tarot-registered-runtime.js", "utf8");
+writeFileSync(target, source + layoutRuntime + pageCommentRuntime + hydrationRuntime + resultContractRuntime + availabilityRuntime + catalogViewRuntime + visualSlotRuntime + numerologyRuntime + tarotRuntime + figureRuntime + ziweiRuntime + astrologyRuntime + tarotRegisteredRuntime + runtime);
 console.log(`Block editor v2 patched into ${target}.`);

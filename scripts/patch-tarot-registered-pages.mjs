@@ -1,0 +1,34 @@
+import { readFileSync, writeFileSync } from "node:fs";
+const path = "dist/assets/numeria-app-Cckhajir.js";
+let source = readFileSync(path, "utf8");
+const start = source.indexOf("function Bs("), end = source.indexOf("function Vs(", start);
+let component = source.slice(start, end);
+const replace = (a, b) => { if (component.split(a).length !== 2) throw Error(`Tarot registered anchor: ${a.slice(0, 70)}`); component = component.replace(a,b); };
+replace('confirmationKey:restored?.confirmationKey??``', 'textEdits:restored?.textEdits??{},pageComments:restored?.pageComments??{},relationshipKind:restored?.relationshipKind??``,confirmationKey:restored?.confirmationKey??``');
+replace('let[_,v]', 'let[tarotArtStyle,setTarotArtStyle]=(0,i.useState)(restored?.artStyle??a),tarotMountedRef=(0,i.useRef)(true),tarotCompletedRef=(0,i.useRef)(resumeSnapshot?.completedReadingReport?resumeSnapshot:null);i.useEffect(()=>{tarotMountedRef.current=true;return()=>{tarotMountedRef.current=false}},[]);let[_,v]');
+component = component.replaceAll('template:a', 'template:tarotArtStyle');
+replace('onSelectCustomer:n,template:tarotArtStyle,', 'onSelectCustomer:n,template:a,');
+replace('artDeck:b,price:T', 'artDeck:b,artStyle:tarotArtStyle,price:T');
+replace('let snapshot=createTarotReadingSnapshot({id:tarotId.current,customer:N,editor:getTarotEditor()}),result=', 'let snapshot=structuredClone(tarotLatest.current),result=');
+replace('restored?.referenceDate??new Date().toISOString().slice(0,10)', 'restored?.referenceDate??new Date(Date.now()+9*3600000).toISOString().slice(0,10)');
+replace('type:`date`,value:te,', 'type:`date`,value:te,readOnly:!!window.NumeriaDraftVersions?.has(tarotId.current),');
+replace('onClick:()=>v(`preview`),children:`鑑定書をプレビュー →`', 'onClick:async()=>{if(await ge())await requestTarotRegisteredPreview(tarotBridge,se)},children:`保存内容の13ページを確認 →`');
+replace('_e=async()=>{', '_e=async()=>{se(`保存内容のページ確認をご利用ください。完成内容を再現するPDFは別途接続中です。`);return;');
+const controls = '(0,Z.jsxs)(`label`,{children:[`カードの絵柄`,(0,Z.jsx)(`select`,{value:tarotArtStyle,onChange:e=>setTarotArtStyle(e.target.value),children:No.map(style=>(0,Z.jsx)(`option`,{value:style.id,children:style.name},style.id))})]}),(0,Z.jsxs)(`label`,{children:[`相手との関係種別`,(0,Z.jsx)(`select`,{value:tarotOptions.relationshipKind,onChange:e=>setTarotOptions({...tarotOptions,relationshipKind:e.target.value}),children:[[``,`未選択`],[`partners`,`パートナー`],[`parent-child`,`親子`],[`family`,`家族`],[`friends`,`友人`],[`work`,`仕事関係`],[`other`,`その他`]].map(([value,label])=>(0,Z.jsx)(`option`,{value,children:label},value))})]}),';
+replace('(0,Z.jsx)(`h2`,{children:`タロットの種類とスプレッド`}),', '(0,Z.jsx)(`h2`,{children:`タロットの種類とスプレッド`}),'+controls);
+const bridge = `let tarotBridge={getReadingSnapshot:()=>tarotMountedRef.current?structuredClone(tarotCompletedRef.current||tarotLatest.current):null,updateTarotReading:change=>{
+if(!tarotMountedRef.current||tarotCompletedRef.current)return{ok:false};const editor={...tarotLatest.current.tarotEditor,textEdits:structuredClone(change.edits??tarotLatest.current.tarotEditor.textEdits??{}),pageComments:structuredClone(change.comments??tarotLatest.current.tarotEditor.pageComments??{})};
+tarotLatest.current=createTarotReadingSnapshot({id:tarotId.current,customer:N,editor});setTarotOptions(value=>({...value,textEdits:editor.textEdits,pageComments:editor.pageComments}));return{ok:true}},saveReadingDraft:()=>ge(),completeReading:async()=>{
+if(!await ge())return{ok:false};const snapshot=structuredClone(tarotLatest.current),response=await window.NumeriaAuthenticatedFetch("/api/appraisals/complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({appraisalId:snapshot.id,snapshot,expectedDraftVersion:window.NumeriaDraftVersions?.get(snapshot.id)??null})}),body=await response.json();
+if(!response.ok||body.appraisal?.id!==snapshot.id||!body.appraisal.snapshot?.completedReadingReport)return{ok:false};
+if(!tarotMountedRef.current)return{ok:false};const complete=body.appraisal.snapshot;tarotCompletedRef.current=complete;h({id:complete.id,customerId:N.id,date:complete.tarotEditor.referenceDate,theme:complete.theme,menuName:\`タロット・\${ue.name}\`,price:T,snapshot:complete,completed:true});se("完成した鑑定内容を保存しました。");return{ok:true,reading:complete,draft:complete.completedReadingReport.content.registeredDraft}}};`;
+replace(';tarotLatest.current=createTarotReadingSnapshot', ';'+bridge+'tarotLatest.current=createTarotReadingSnapshot');
+replace(';return(0,Z.jsxs)(`div`,{className:`reading-workspace tarot-reading-workspace', ';if(tarotCompletedRef.current)return Z.jsxs("section",{className:"reading-panel",children:[Z.jsx("h2",{children:"完成時に保存したタロット鑑定"}),Z.jsx("button",{type:"button",onClick:()=>requestTarotRegisteredPreview(tarotBridge,se),children:"保存内容のページを確認"}),Z.jsx("button",{type:"button",onClick:m,children:"戻る"}),Z.jsx("p",{role:"status",children:M})]});return(0,Z.jsxs)(`div`,{className:`reading-workspace tarot-reading-workspace');
+source = source.slice(0,start)+component+source.slice(end);
+const artStart = source.indexOf("function ks("), artEnd = source.indexOf("function As(",artStart);
+if (artStart < 0 || artEnd < 0) throw Error("Tarot card image anchor missing");
+source = source.slice(0,artStart)+'function ks({cardIndex:e,template:t}){const asset=tarotImageForIndex(e,t);return asset?Z.jsx("span",{className:"tarot-artwork-crop",style:{"--tarot-artwork-aspect":".6"},children:Z.jsx("img",{src:asset.url,alt:TAROT_CARD_NAMES[TAROT_CARD_IDS[e]],style:{objectFit:"contain"}})}):Z.jsx("span",{role:"status",children:"カード画像を確認してください"})}'+source.slice(artEnd);
+source = source.replace('Si=e=>{f(t=>t.map(t=>t.id===e.customerId?{...t,status:`下書き`', 'Si=e=>{f(t=>t.map(t=>t.id===e.customerId?{...t,status:e.completed?`鑑定済み`:`下書き`');
+source = source.replace('theme:e.theme,status:`下書き`,menuName:e.menuName', 'theme:e.theme,status:e.completed?`鑑定済み`:`下書き`,menuName:e.menuName');
+writeFileSync(path,source);
+console.log("Tarot 13-page viewer, source-bound edits, fixed card faces, and explicit completed-content replay connected.");

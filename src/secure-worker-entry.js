@@ -1,3 +1,4 @@
+import { buildTarotRegisteredDraft } from "./tarot-registered-draft.js";
 import { buildAstrologyRegisteredDraft } from "./astrology-registered-draft.js";
 import appWorker from "./worker-entry.js";
 import { handleNumerologyReviewRequest } from "./numerology-review-store.js";
@@ -340,7 +341,7 @@ export default {
         return json({ status: "success", places });
       } catch { return json({ status: "error", errorCode: "MUNICIPALITY_LOOKUP_UNAVAILABLE" }, { status: 503 }); }
     }
-    if (["/api/numerology/page-draft", "/api/ziwei/page-draft", "/api/astrology/page-draft"].includes(url.pathname)) {
+    if (["/api/numerology/page-draft", "/api/ziwei/page-draft", "/api/astrology/page-draft", "/api/tarot/page-draft"].includes(url.pathname)) {
       const identity = await resolveVerifiedClerkIdentity(request, env, ctx);
       if (!identity.verified) return json({ status: "error", errorCode: "AUTH_SESSION_REQUIRED" }, { status: 401 });
       if (request.method !== "POST") return json({ status: "error", errorCode: "METHOD_NOT_ALLOWED" }, { status: 405 });
@@ -377,8 +378,17 @@ export default {
           astrologyReading = { ...body.snapshot, id: saved.session.id, divination: "western-astrology", selectedCustomerId: saved.session.snapshot.selectedCustomerId || null, name: saved.session.snapshot.name || null };
         }
       }
-      const draft = url.pathname === "/api/astrology/page-draft" ? await buildAstrologyRegisteredDraft(astrologyReading, planId, astrologyOriginals || {}) : url.pathname === "/api/ziwei/page-draft" ? await buildZiweiRegisteredDraft(ziweiReading, planId, { originalDraft }) : await buildNumerologyRegisteredDraft(body?.snapshot, planId);
-      if (!draft) return json({ status: "error", errorCode: url.pathname === "/api/astrology/page-draft" ? "ASTROLOGY_READING_REQUIRED" : url.pathname === "/api/ziwei/page-draft" ? "ZIWEI_READING_REQUIRED" : "NUMEROLOGY_READING_REQUIRED" }, { status: 422 });
+      let tarotReading = null, tarotOriginals = null;
+      if (url.pathname === "/api/tarot/page-draft" && typeof body?.snapshot?.id === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,139}$/.test(body.snapshot.id)) {
+        const response = await appWorker.fetch(new Request(new URL(`/api/appraisals/${encodeURIComponent(body.snapshot.id)}`, request.url), { headers }), env, ctx);
+        const saved = await response.json().catch(() => ({}));
+        if (response.ok && saved.session?.id === body.snapshot.id && saved.session.snapshot?.divination === "tarot") {
+          tarotOriginals = { originalDraft: saved.session.snapshot.tarotRegisteredDraft, originalDrafts: saved.session.snapshot.tarotOriginalDrafts };
+          tarotReading = { ...body.snapshot, id: saved.session.id, divination: "tarot", selectedCustomerId: saved.session.snapshot.selectedCustomerId || null, name: saved.session.snapshot.name || null, birthday: saved.session.snapshot.birthday || null };
+        }
+      }
+      const draft = url.pathname === "/api/tarot/page-draft" ? await buildTarotRegisteredDraft(tarotReading, planId, tarotOriginals || {}) : url.pathname === "/api/astrology/page-draft" ? await buildAstrologyRegisteredDraft(astrologyReading, planId, astrologyOriginals || {}) : url.pathname === "/api/ziwei/page-draft" ? await buildZiweiRegisteredDraft(ziweiReading, planId, { originalDraft }) : await buildNumerologyRegisteredDraft(body?.snapshot, planId);
+      if (!draft) return json({ status: "error", errorCode: url.pathname === "/api/tarot/page-draft" ? "TAROT_READING_REQUIRED" : url.pathname === "/api/astrology/page-draft" ? "ASTROLOGY_READING_REQUIRED" : url.pathname === "/api/ziwei/page-draft" ? "ZIWEI_READING_REQUIRED" : "NUMEROLOGY_READING_REQUIRED" }, { status: 422 });
       return json({ status: "success", planId, draft });
     }
     const reviewerMatch = url.pathname.match(/^\/api\/admin\/numerology-reviews\/([^/]+)$/);
