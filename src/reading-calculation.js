@@ -1,3 +1,4 @@
+import { buildTarotRegisteredDraft, compactTarotOriginalDraft } from "./tarot-registered-draft.js";
 import { withAstrologyCalculationCheckpoint } from "./astrology-page-data.js";
 import { buildAstrologyRegisteredDraft, compactAstrologyOriginalDraft } from "./astrology-registered-draft.js";
 import { withNumerologyCalculationCheckpoint } from "./numerology-result-checkpoint.js";
@@ -15,6 +16,7 @@ export function readingReferenceConflict(previous, incoming) {
     ["fourPillarsInput", "fourPillarsCalculation", "referenceDate", "FOUR_PILLARS_REFERENCE_LOCKED"],
     ["ziweiInput", "ziweiCalculation", "referenceDate", "ZIWEI_REFERENCE_LOCKED"],
     ["astrologyInput", "astrologyCalculation", "referenceDate", "ASTROLOGY_REFERENCE_LOCKED"],
+    ["tarotEditor", "tarotCalculation", "referenceDate", "TAROT_REFERENCE_LOCKED"],
   ]) {
     const fixed = previous?.[inputKey]?.[referenceKey] || previous?.[calculationKey]?.source?.[referenceKey];
     if (fixed && incoming?.[inputKey]?.[referenceKey] !== fixed) return code;
@@ -28,6 +30,8 @@ export async function calculateReadingSnapshot(snapshot, { id, methodKey, planId
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return null;
   let reading = { ...snapshot, id, divination: methodKey };
   delete reading.completedReadingReport;
+  delete reading.tarotRegisteredDraft;
+  delete reading.tarotOriginalDrafts;
   delete reading.astrologyOriginalDrafts;
   delete reading.astrologyRegisteredDraft;
   delete reading.astrologyCalculation;
@@ -73,7 +77,13 @@ export async function calculateReadingSnapshot(snapshot, { id, methodKey, planId
   if (methodKey === "tarot") {
     const editor = restoreTarotEditor(reading);
     const captured = createTarotReadingSnapshot({ id, customer: { id: reading.selectedCustomerId, name: reading.name, birthday: reading.birthday }, editor });
-    reading = { ...reading, tarotCalculation: captured.tarotCalculation };
+    reading = { ...reading, tarotEditor: editor, tarotCalculation: captured.tarotCalculation };
+    const origins = {};
+    for (const original of Object.values(previousSnapshot?.tarotOriginalDrafts || {})) { const compact = compactTarotOriginalDraft(original); if (compact?.sessionId === id) origins[compact.sourceRevision] = compact; }
+    reading.tarotRegisteredDraft = await buildTarotRegisteredDraft(reading, planId, { originalDraft: previousSnapshot?.tarotRegisteredDraft, originalDrafts: origins });
+    const current = compactTarotOriginalDraft(reading.tarotRegisteredDraft);
+    if (current) { const pages = new Map((origins[current.sourceRevision]?.pages || []).map(p => [p.pageDefinitionId, p])); for (const page of current.pages) pages.set(page.pageDefinitionId, page); origins[current.sourceRevision] = { ...current, pages: [...pages.values()] }; }
+    reading.tarotOriginalDrafts = origins;
   } else {
     delete reading.tarotCalculation;
   }

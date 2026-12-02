@@ -1,4 +1,4 @@
-export const TAROT_CALCULATION_VERSION = "numeria-tarot-manual-2026-10-19.v1";
+export const TAROT_CALCULATION_VERSION = "numeria-tarot-manual-2026-12-02.v2";
 export const TAROT_SPREAD_POSITIONS = Object.freeze({
   "one-oracle": ["message"], "three-time": ["past", "present", "future"],
   "choice-five": ["present", "a-process", "a-outcome", "b-process", "b-outcome"],
@@ -11,7 +11,7 @@ Object.values(TAROT_SPREAD_POSITIONS).forEach(Object.freeze);
 const tarotMajors = ["0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI"];
 export const TAROT_CARD_IDS = Object.freeze([...tarotMajors, ...["W", "P", "S", "C"].flatMap(suit => ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "ペイジ", "ナイト", "クイーン", "キング"].map(rank => `${suit}-${rank}`))]);
 
-export function calculateTarot({ spreadId, cards = [], deckSize = 22, reversalsEnabled = true, referenceDate, theme = "", optionA = "", optionB = "", partnerRef = "" } = {}) {
+export function calculateTarot({ spreadId, cards = [], deckSize = 22, reversalsEnabled = true, referenceDate, theme = "", optionA = "", optionB = "", partnerRef = "", relationshipKind = "" } = {}) {
   const fail = (code, missing = []) => ({ methodKey: "tarot", status: "input-incomplete", code, missing, calculationVersion: TAROT_CALCULATION_VERSION, pages: Array.from({ length: 13 }, (_, index) => ({ pageDefinitionId: `TAR-${String(index + 1).padStart(2, "0")}`, status: "input-incomplete", reason: code, data: null })) });
   const positions = Object.hasOwn(TAROT_SPREAD_POSITIONS, spreadId) ? TAROT_SPREAD_POSITIONS[spreadId] : null;
   if (!positions) return fail("SPREAD_UNSUPPORTED");
@@ -37,12 +37,12 @@ export function calculateTarot({ spreadId, cards = [], deckSize = 22, reversalsE
     }
   }
   const conditions = [true, true, has("past") && has("present") && (has("future") || has("near-future")), ordered.length > 1, has("message") || has("future") || has("outcome") || choice,
-    has("action") || has("attitude"), relation && text(partnerRef), has("other-feeling") && text(partnerRef), relation && text(partnerRef) && theme === "love",
+    has("action") || has("attitude"), relation && text(partnerRef) && ["partners", "parent-child", "family", "friends", "work", "other"].includes(relationshipKind), has("other-feeling") && text(partnerRef), relation && text(partnerRef) && theme === "love",
     choice && theme === "work" && text(optionA) && text(optionB), choice && text(optionA) && text(optionB), spreadId === "three-months" && months !== null, spreadId === "problem-solving-three"];
   return { methodKey: "tarot", status: "calculated", calculationVersion: TAROT_CALCULATION_VERSION, spreadId, spreadVersion: "v1", deckSize, reversalsEnabled, referenceDate: referenceDate || null,
     cards: ordered, pages: conditions.map((ready, index) => ({ pageDefinitionId: `TAR-${String(index + 1).padStart(2, "0")}`, status: ready ? "calculated" : "input-incomplete",
       reason: ready ? "" : "このページに対応する配置・相談用途・必要入力が不足しています", data: ready ? {
         cards: (index === 2 ? ["past", "present", has("future") ? "future" : "near-future"] : index === 4 ? choice ? ["a-outcome", "b-outcome"] : [has("message") ? "message" : has("future") ? "future" : "outcome"] : index === 5 ? [has("action") ? "action" : "attitude"] : index === 7 ? ["other-feeling", "relationship-now"] : positions).map(id => ({ ...ordered.find(card => card.positionId === id) })),
-        ...(index === 11 ? { months } : {}), ...([6, 7, 8].includes(index) ? { partnerRef } : {}), ...([9, 10].includes(index) ? { optionA: optionA.trim(), optionB: optionB.trim() } : {}),
+        ...(index === 11 ? { months } : {}), ...([6, 7, 8].includes(index) ? { relationshipKind } : {}), ...([6, 7, 8].includes(index) ? { partnerRef } : {}), ...([9, 10].includes(index) ? { optionA: optionA.trim(), optionB: optionB.trim() } : {}),
       } : null })) };
 }

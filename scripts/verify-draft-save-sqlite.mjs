@@ -1,3 +1,5 @@
+import { createTarotReadingSnapshot, tarotSelectionKey } from "../src/tarot-reading-draft.js";
+import { TAROT_SPREAD_POSITIONS } from "../src/tarot-calculator.js";
 import { withFourPillarsCalculationCheckpoint, validateFourPillarsCalculationCheckpoint } from "../src/four-pillars-calculation-checkpoint.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -336,6 +338,35 @@ try {
   const astroReportRead = (await api(`/api/reports/${astroReport.body.exportId}`, null, astroWs)).body.report;
   assert.equal(astroReportRead.reportSnapshot.readingSnapshot.completedReadingReport.content.registeredDraft.pages[0].comment, "保存コメント");
   console.log("Astrology SQLite: Free/Pro 16-page archive, annual events, text/comment completion and detail replay, reference lock, owner refusal, next draft and CAS 201/409 PASS.");
+  const tarWs="tarot_sqlite_ws",tarCustomer={id:"tar_sql_person",name:"タロット保存検証",birthday:"2000-01-01"};
+  sql(`CREATE TRIGGER d1_tar_size BEFORE UPDATE ON usage_records WHEN NEW.workspace_id='${tarWs}' AND (${usageSize})>2000000 BEGIN SELECT RAISE(ABORT,'D1_ROW_SIZE_LIMIT'); END;`,[],true);
+  const tarReading=(id,spreadId)=>{const editor={spreadId,selections:TAROT_SPREAD_POSITIONS[spreadId].map((_,i)=>({cardIndex:i===1?23:i,reversed:i%2===1,text:`位置${i}のメモ`})),deckSize:78,reversalsEnabled:true,referenceDate:"2026-12-02",question:"保存検証",artStyle:"mucha-nouveau",artDeck:"rider-waite",theme:"love",partnerRef:"相手の識別",relationshipKind:"partners",textEdits:{},pageComments:{}};editor.confirmationKey=tarotSelectionKey(tarCustomer,editor);return createTarotReadingSnapshot({id,customer:tarCustomer,editor});};
+  const tarFree=tarReading("tar_sql_free","one-oracle");
+  const tarFreeSaved=await api("/api/appraisals/save-draft",{appraisalId:tarFree.id,snapshot:tarFree,expectedDraftVersion:null},tarWs);assert.equal(tarFreeSaved.status,201);assert.equal(tarFreeSaved.body.activeDraft.snapshot.tarotRegisteredDraft.pages.length,4);
+  assert.equal((await api("/api/appraisals/complete",{appraisalId:tarFree.id},tarWs)).status,201);
+  sql("UPDATE usage_records SET plan_id='pro' WHERE workspace_id=?",[tarWs]);
+  for(const spread of ["celtic-cross","relationship-six","three-months"]){
+    const value=tarReading(`tar_sql_${spread}`,spread),save=await api("/api/appraisals/save-draft",{appraisalId:value.id,snapshot:value,expectedDraftVersion:null},tarWs);
+    assert.equal(save.status,201);assert.equal(save.body.activeDraft.snapshot.tarotRegisteredDraft.pages.length,13);
+    const first=save.body.activeDraft.snapshot.tarotRegisteredDraft.pages[1].frames[0].segments[0];value.tarotEditor.textEdits[first.segmentId]="保存済みのカード本文";value.tarotEditor.pageComments["TAR-02"]="完成コメント";
+    const edit=await api("/api/appraisals/save-draft",{appraisalId:value.id,snapshot:value,expectedDraftVersion:save.body.activeDraft.draftVersion},tarWs);assert.equal(edit.status,201);
+    const rejected=await api("/api/appraisals/save-draft",{appraisalId:value.id,snapshot:{...value,tarotEditor:{...value.tarotEditor,referenceDate:"2026-12-03"}},expectedDraftVersion:edit.body.activeDraft.draftVersion},tarWs);assert.equal(rejected.body.errorCode,"TAROT_REFERENCE_LOCKED");
+    const completed=await api("/api/appraisals/complete",{appraisalId:value.id},tarWs);assert.equal(completed.status,201);
+    const detail=(await api(`/api/appraisals/${value.id}`,null,tarWs)).body.session.snapshot.completedReadingReport;
+    assert.equal(detail.content.registeredDraft.pages[1].frames[0].segments[0].text,"保存済みのカード本文");assert.equal(detail.content.registeredDraft.pages[1].comment,"完成コメント");
+    assert.deepEqual(detail,completed.body.appraisal.snapshot.completedReadingReport);
+    assert.equal((await api(`/api/appraisals/${value.id}`,null,"foreign_tar_ws")).status,404);
+    const retry=await api("/api/appraisals/complete",{appraisalId:value.id},tarWs);assert.equal(retry.body.appraisal.snapshot.completedReadingReport.contentHash,detail.contentHash);
+  }
+  const tarNext=tarReading("tar_sql_next","three-time"),tarNextSaved=await api("/api/appraisals/save-draft",{appraisalId:tarNext.id,snapshot:tarNext,expectedDraftVersion:null},tarWs);assert.equal(tarNextSaved.status,201);
+  const tarStored=JSON.parse(sql("SELECT active_draft_json FROM usage_records WHERE workspace_id=?",[tarWs])[0].active_draft_json);assert.ok(tarStored.snapshotArchiveRef);
+  holdReads=true;const tarRace=await Promise.all(["A","B"].map(text=>api("/api/appraisals/save-draft",{appraisalId:tarNext.id,expectedDraftVersion:tarNextSaved.body.activeDraft.draftVersion,snapshot:{...tarNext,tarotEditor:{...tarNext.tarotEditor,pageComments:{"TAR-02":text}}}},tarWs)));assert.deepEqual(tarRace.map(r=>r.status).sort(),[201,409]);
+  const staleTarCompletion=await api("/api/appraisals/complete",{appraisalId:tarNext.id,snapshot:tarNext,expectedDraftVersion:tarNextSaved.body.activeDraft.draftVersion},tarWs);
+  assert.equal(staleTarCompletion.status,409);assert.equal(staleTarCompletion.body.errorCode,"DRAFT_VERSION_CONFLICT");assert.equal((await api(`/api/appraisals/${tarNext.id}`,null,tarWs)).body.sessionState,"draft");
+  const tarReport=await api("/api/reports/export",{appraisalId:"tar_sql_celtic-cross"},tarWs);assert.equal(tarReport.status,201);
+  const tarReportRead=(await api(`/api/reports/${tarReport.body.exportId}`,null,tarWs)).body.report;
+  assert.equal(tarReportRead.reportSnapshot.readingSnapshot.completedReadingReport.content.registeredDraft.pages[1].comment,"完成コメント");
+  console.log("Tarot SQLite: Free/Pro page scope, three spread completions, edited/original text, pinned images, immutable retry/detail/report, owner/reference lock, next draft and CAS 201/409 PASS.");
   const retainedReport = await api("/api/reports/rep_immutable");
   assert.equal(retainedReport.body.report.reportSnapshot.resultSummary, "旧Reportの本文");
   console.log("Kigaku checkpoint: real Worker SQL/SQLite save and session restore PASS; synthetic identity/D1 transport; no production D1 or browser claim.");

@@ -11,24 +11,33 @@ export function restoreTarotEditor(snapshot) {
   if (!saved || typeof saved !== "object") return null;
   const fields = ["spreadId", "referenceDate", "question", "situation", "advice", "action", "overall", "artDeck", "theme", "optionA", "optionB", "partnerRef", "confirmationKey"];
   const editor = Object.fromEntries(fields.map(key => [key, text(saved[key])]));
+  for (const field of ["artStyle", "relationshipKind"]) if (Object.hasOwn(saved, field)) editor[field] = text(saved[field]);
+  for (const field of ["textEdits", "pageComments"]) if (saved[field] && typeof saved[field] === "object" && !Array.isArray(saved[field])) editor[field] = Object.fromEntries(Object.entries(saved[field]).filter(([key,value]) => key.length <= 2048 && typeof value === "string" && value.length <= 10000));
   editor.deckSize = saved.deckSize === 78 ? 78 : 22;
   editor.reversalsEnabled = saved.reversalsEnabled !== false;
   editor.price = Number.isFinite(saved.price) && saved.price >= 0 ? saved.price : 0;
   if (!Object.hasOwn(TAROT_SPREAD_POSITIONS, editor.spreadId) || !Array.isArray(saved.selections)) return null;
   editor.selections = saved.selections.map(card => ({ cardIndex: Number.isInteger(card?.cardIndex) ? card.cardIndex : -1, reversed: card?.reversed === true, text: text(card?.text) }));
+  const customer = { id: snapshot.selectedCustomerId, name: snapshot.name, birthday: snapshot.birthday };
+  if (!editor.relationshipKind && editor.confirmationKey === legacyTarotSelectionKey(customer, editor)) editor.confirmationKey = tarotSelectionKey(customer, editor);
   return editor;
 }
 function tarotCalculationInput(editor) {
   const positions = Object.hasOwn(TAROT_SPREAD_POSITIONS, editor?.spreadId) ? TAROT_SPREAD_POSITIONS[editor.spreadId] : [];
   return { spreadId: editor?.spreadId, deckSize: editor?.deckSize, reversalsEnabled: editor?.reversalsEnabled, referenceDate: editor?.referenceDate,
-    theme: editor?.theme, optionA: editor?.optionA, optionB: editor?.optionB, partnerRef: editor?.partnerRef,
+    relationshipKind: text(editor?.relationshipKind), theme: text(editor?.theme), optionA: text(editor?.optionA), optionB: text(editor?.optionB), partnerRef: text(editor?.partnerRef),
     cards: (Array.isArray(editor?.selections) ? editor.selections : []).map((card, index) => ({ positionId: positions[index], cardId: Number.isInteger(card?.cardIndex) ? TAROT_CARD_IDS[card.cardIndex] : undefined, orientation: typeof card?.reversed === "boolean" ? card.reversed ? "reversed" : "upright" : undefined })) };
 }
 export function tarotSelectionKey(customer, editor) {
   return JSON.stringify({ customerId: customer?.id ?? null, name: customer?.name ?? null, birthday: customer?.birthday ?? null, question: editor?.question ?? null, input: tarotCalculationInput(editor) });
 }
+function legacyTarotSelectionKey(customer, editor) {
+  const { relationshipKind, ...input } = tarotCalculationInput(editor);
+  return JSON.stringify({ customerId: customer?.id ?? null, name: customer?.name ?? null, birthday: customer?.birthday ?? null, question: editor?.question ?? null, input });
+}
 export function createTarotReadingSnapshot({ id, customer, editor } = {}) {
-  const input = tarotCalculationInput(editor), confirmed = editor?.confirmationKey === tarotSelectionKey(customer, editor);
+  const input = tarotCalculationInput(editor), confirmed = editor?.confirmationKey === tarotSelectionKey(customer, editor)
+    || !editor?.relationshipKind && editor?.confirmationKey === legacyTarotSelectionKey(customer, editor);
   const calculation = calculateTarot(confirmed ? input : { ...input, cards: [] });
   if (!confirmed) { calculation.status = "input-incomplete"; calculation.code = "CARD_SELECTION_CONFIRMATION_REQUIRED"; }
   return { id, divination: "tarot", name: customer?.name || "", birthday: customer?.birthday || "", selectedCustomerId: customer?.id || null,
