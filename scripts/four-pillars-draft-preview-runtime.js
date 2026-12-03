@@ -12,6 +12,40 @@ function openFourPillarsDraftPreview({snapshot,definitions,layoutId,adminPreview
  const close=()=>{generation++;document.removeEventListener('keydown',onKey,true);overlay.remove();numeriaBaziPreviewClose=null;if(returnFocus?.isConnected)returnFocus.focus();};
  const onKey=event=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close();}else if(event.key==='Tab'){const items=Array.from(overlay.querySelectorAll('button,select,summary,[tabindex="0"]'));const first=items[0],last=items.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}};
  a4Button.onclick=()=>{a4Mode=!a4Mode;refresh();};select.onchange=refresh;overlay.querySelector('[data-bazi-preview-close]').onclick=close;
+ if (!adminPreview && typeof window !== 'undefined' && window.NumeriaAuthenticatedFetch) {
+  const print = document.createElement('button');
+  print.type = 'button';
+  print.textContent = '完成鑑定の確認用PDF';
+  overlay.querySelector('.nbdp-controls').append(print);
+  print.onclick = async () => {
+   // Open during the click, before the authenticated request.
+   const popup = window.open('about:blank', '_blank');
+   if (!popup) { a4Status.textContent = 'ポップアップを許可してください。'; return; }
+   popup.opener = null;
+   print.disabled = true;
+   try {
+    const response = await window.NumeriaAuthenticatedFetch(`/api/appraisals/${encodeURIComponent(snapshot.id)}`);
+    const body = await response.json();
+    if (!overlay.isConnected) { popup.close(); return; }
+    const frozen = body.session?.snapshot?.completedReadingReport?.content?.registeredDraft;
+    if (!response.ok || body.sessionState !== 'completed' || frozen?.sessionId !== snapshot.id || frozen.methodKey !== 'four-pillars') {
+     popup.close();
+     a4Status.textContent = '完成保存済みの計算ページがありません。';
+     return;
+    }
+    await printCompletedReport(
+     { pages: frozen.pages.map(page => page.definition) },
+     (_, pageId) => renderFourPillarsDraftPage({ ...frozen, layoutId: model.layoutId }, pageId),
+     REPORT_FIGURE_CSS + FOUR_PILLARS_DRAFT_PREVIEW_CSS +
+       '.completed-print-page .nbdp-graph-viewport{overflow:visible}.completed-print-page svg{min-width:0}.completed-print-page tr{break-inside:avoid}',
+     model.layoutId, a4Status, popup,
+    );
+   } catch {
+    popup.close();
+    a4Status.textContent = '完成済みの鑑定を取得できませんでした。';
+   } finally { print.disabled = false; }
+  };
+ }
  document.body.append(overlay);refresh();numeriaBaziPreviewClose=close;document.addEventListener('keydown',onKey,true);overlay.querySelector('[data-bazi-preview-close]').focus();
  return{ok:true};
 }

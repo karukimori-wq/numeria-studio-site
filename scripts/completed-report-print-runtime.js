@@ -1,14 +1,13 @@
 // Print the same saved page markup used by the read-only viewer.
-function printCompletedReport(draft, renderPage, css, layout, status) {
+function printCompletedReport(draft, renderPage, css, layout, status, popup) {
   const pages = draft.pages.map(page =>
     '<div class="completed-print-page">' +
     renderPage(draft, page.pageDefinitionId, { layout, editing: false }) +
     '</div>').join("");
-  return printCompletedMarkup(pages, css, message => { status.textContent = message; });
+  return printCompletedMarkup(pages, css, message => { status.textContent = message; }, popup);
 }
 
-async function printCompletedMarkup(pages, css, setStatus) {
-  const popup = window.open("about:blank", "_blank");
+async function printCompletedMarkup(pages, css, setStatus, popup = window.open("about:blank", "_blank")) {
   if (!popup) {
     setStatus("ポップアップを許可してから、もう一度お試しください。");
     return;

@@ -1,3 +1,4 @@
+import {freezeCompletedReadingReport} from '../src/completed-reading-report.js';
 import assert from 'node:assert/strict';
 import {withFourPillarsCalculationCheckpoint as attach} from '../src/four-pillars-calculation-checkpoint.js';
 import {buildFourPillarsDraftPreview as build,renderFourPillarsDraftPage as render,FOUR_PILLARS_DRAFT_PREVIEW_CSS} from '../src/four-pillars-draft-preview.js';
@@ -13,6 +14,14 @@ for(const layout of ['standard','magazine']){
  assert(render(model,'BAZ-06').includes('2049-12-24'));assert(render(model,'BAZ-14').includes('満81歳'));assert(render(model,'BAZ-13').includes('2027節年'));assert(render(model,'BAZ-12').includes('本人：親'));assert(render(model,'BAZ-08').includes('0件'));
 }
 const free=build(snapshot,reportPageDefinitionsFor('four-pillars','free'));assert.equal(free.pages.length,5);assert(!render(free,'BAZ-14').includes('2029-12-24'));
+const completed = await freezeCompletedReadingReport(snapshot, 'free');
+const frozen = JSON.parse(JSON.stringify(completed.completedReadingReport.content.registeredDraft));
+assert.equal(frozen.pages.length, 5);
+for (const page of frozen.pages) {
+ assert(Object.hasOwn(page, 'copy') && Object.hasOwn(page, 'figures'));
+ assert.equal(render(frozen, page.definition.pageDefinitionId), render(free, page.definition.pageDefinitionId));
+}
+assert.equal(completed.completedReadingReport.publicationAllowed, false);
 assert.equal(build(snapshot,[]).available,false);assert.equal(build({...snapshot,divination:'tarot'},defs).available,false);
 const changed=structuredClone(snapshot);changed.fourPillarsInput.calculationSex='male';assert.equal(build(changed,defs).available,false);
 const confirmed=structuredClone(snapshot);confirmed.fourPillarsCalculation.status='confirmed';assert.equal(build(confirmed,defs).available,false);

@@ -18,6 +18,22 @@ export function buildFourPillarsDraftPreview(snapshot,definitions,layoutId='stan
  const pages=allowed.map(definition=>({definition,projection:projected.find(page=>page.pageDefinitionId===definition.pageDefinitionId)||{state:'unconnected',data:null}}));
  return{available:true,methodKey:'four-pillars',reason:null,pages,layoutId:layoutId==='magazine'?'magazine':'standard',publicationAllowed:false,verificationState:'review-required',sessionId:snapshot.id,draftRevision:`bazi-draft:${snapshot.id}:${JSON.stringify(baziPreviewCanonical(checkpoint))}`,calculationVersion:checkpoint.calculation.calculationVersion,subjectId:checkpoint.source.subjectId,partnerSubjectId:checkpoint.source.partnerSubjectId,includedPillars:projected.find(page=>page.pageDefinitionId==='BAZ-01')?.data?.includedPillars,referenceDate:checkpoint.source.referenceDate};
 }
+export function freezeFourPillarsPreview(snapshot, definitions) {
+ const model = buildFourPillarsDraftPreview(snapshot, definitions);
+ if (!model.available) return null;
+ model.draftRevision = `bazi-completed:${model.sessionId}`;
+ for (const page of model.pages) {
+  page.figures = buildFourPillarsDraftFigures(page.projection, model);
+  page.copy = selectBaziPreviewCopy(page.projection, model, page.figures);
+ }
+ return model;
+}
+function selectBaziPreviewCopy(projection, model, figures) {
+ return figures.available ? selectFourPillarsPageCopy(projection, {
+  sessionId: model.sessionId, subjectId: model.subjectId,
+  partnerSubjectId: model.partnerSubjectId, includedPillars: model.includedPillars,
+ }) : { state: 'source-missing' };
+}
 function baziPreviewTable(headers,rows){
  return `<table><thead><tr>${headers.map(value=>`<th>${baziPreviewEscape(value)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(value=>`<td>${baziPreviewEscape(value??'不明')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
@@ -41,9 +57,9 @@ export function renderFourPillarsDraftPage(model,pageDefinitionId){
  const wideTable=['BAZ-02','BAZ-04','BAZ-06','BAZ-07','BAZ-09','BAZ-10','BAZ-11','BAZ-13'].includes(pageDefinitionId);
  const {definition,projection}=page,ready=['available','valid-zero'].includes(projection.state)&&projection.data;
  let content='<p>必要な計算結果が確定していません。入力不足・対応年代・境界日を確認してください。</p>';
- const figures=buildFourPillarsDraftFigures(projection,model);
+ const figures=page.figures ?? buildFourPillarsDraftFigures(projection,model);
  if(ready){if(figures.available){content=figures.figures.map(renderBaziDraftFigure).join('');if(figures.figures[0].type==='FIG-RELATION'){try{content+=baziPreviewRelationDetails(definition.pageDefinitionId,projection.data);}catch{content+='<p>詳細の保存値を確認できません。</p>';}}}else content='<p>図表の計算結果が揃っていません。再保存してください。</p>';}
- const copy=figures.available?selectFourPillarsPageCopy(projection,{sessionId:model.sessionId,subjectId:model.subjectId,partnerSubjectId:model.partnerSubjectId,includedPillars:model.includedPillars}):{state:'source-missing'};
+ const copy=page.copy ?? selectBaziPreviewCopy(projection, model, figures);
  const copyHtml=copy.state==='draft-preview'?`<p class="nbdp-watermark">登録原文の草案・未承認</p>${copy.frames.map(frame=>`<section><h2>${baziPreviewEscape(frame.title)}</h2>${frame.segments.map(segment=>`<div class="nbdp-copy-segment"><p>${baziPreviewEscape(segment.text)}</p>${segment.bindings.length?`<p class="nbdp-copy-binding">${segment.bindings.map(ref=>baziPreviewEscape(`${ref.subjectId===model.subjectId?'本人':'相手'}／${ref.label}`)).join('・')}</p>`:''}<details><summary>原文の出所と版</summary><p>${baziPreviewEscape(segment.copyId)}<br>${baziPreviewEscape(segment.copyVersion)}<br>${baziPreviewEscape(segment.source.pageUrl)}<br>${segment.bindings.map(ref=>baziPreviewEscape(`${ref.subjectId}：${ref.path}`)).join('<br>')}</p></details></div>`).join('')}</section>`).join('')}`:'<p>対応する登録原文を確認できません。計算結果と原文の参照元を確認してください。</p>';
  return `<article class="nbdp-sheet nbdp-${model.layoutId}${wideTable?' nbdp-wide-table':''}" data-bazi-preview-page="${baziPreviewEscape(definition.pageDefinitionId)}"><header><p class="nbdp-watermark">計算確認用・未承認</p><h1>${baziPreviewEscape(definition.pageDefinitionId)} ${baziPreviewEscape(definition.title)}</h1><p>保存基準日 ${baziPreviewEscape(model.referenceDate)}</p></header><div class="nbdp-columns"><section class="nbdp-data">${content}</section><aside class="nbdp-copy">${copyHtml}<h2>承認状態</h2><p>解説文章：未承認</p><p>正式図表・素材：未承認</p><p>正式発行：不可</p></aside></div><footer>下書きの計算確認画面です。独立正解資料との照合・正式ページ・PDFの受入は未完了です。</footer></article>`;
 }

@@ -1,3 +1,5 @@
+import { freezeFourPillarsPreview } from "./four-pillars-draft-preview.js";
+import { reportPageDefinitionsFor } from "./report-page-definitions.js";
 import { buildTarotRegisteredDraft } from "./tarot-registered-draft.js";
 import { buildAstrologyRegisteredDraft } from "./astrology-registered-draft.js";
 import { buildNumerologyRegisteredDraft } from "./numerology-registered-draft.js";
@@ -10,7 +12,8 @@ export const COMPLETED_READING_REPORT_VERSION = "numeria.completed-reading-repor
 export async function freezeCompletedReadingReport(reading, planId) {
   if (!reading) return null;
   const { completedReadingReport: ignored, ...input } = reading;
-  const registeredDraft = input.divination === "numerology" && input.numerologyRegisteredPagesEnabled === true
+  const registeredDraft = input.divination === "four-pillars"
+    ? freezeFourPillarsPreview(input, reportPageDefinitionsFor("four-pillars", planId)) : input.divination === "numerology" && input.numerologyRegisteredPagesEnabled === true
     ? await buildNumerologyRegisteredDraft(input, planId) : input.divination === "tarot" ? await buildTarotRegisteredDraft(input, planId, { originalDraft: input.tarotRegisteredDraft, originalDrafts: input.tarotOriginalDrafts }) : input.divination === "western-astrology" ? await buildAstrologyRegisteredDraft(input, planId, { originalDraft: input.astrologyRegisteredDraft, originalDrafts: input.astrologyOriginalDrafts }) : input.divination === "zi-wei-dou-shu" ? await buildZiweiRegisteredDraft(input, planId, { originalDraft: input.ziweiRegisteredDraft, originalDrafts: input.ziweiOriginalDrafts }) : null;
   const contentReading = { ...input };
   const completedReading = { ...input };
