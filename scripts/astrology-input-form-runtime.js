@@ -86,8 +86,11 @@ function openAstrologyDraftPreview(draft, reading, { editable = true, layout = "
   const overlay = document.createElement("section");
   overlay.className = "naw-preview";
   overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true"); overlay.setAttribute("aria-label", "西洋占星術の鑑定ページ確認");
-  overlay.innerHTML = `<style>${ASTROLOGY_DRAFT_CSS}</style><header class="naw-controls"><button type="button" data-aw-close>閉じる</button><label>確認するページ<select data-aw-page>${draft.pages.map(page => `<option value="${figureEscape(page.pageDefinitionId)}">${figureEscape(page.title)}</option>`).join("")}</select></label><label>レイアウト<select data-aw-layout><option value="standard">スタンダード</option><option value="magazine">マガジン</option></select></label>${editable ? '<label><input type="checkbox" data-aw-edit>本文を編集する</label><button type="button" data-aw-save>編集を下書き保存</button>' : '<p>完成時に保存した内容</p>'}<p role="status" data-aw-status></p></header><div data-aw-content></div>`;
+  overlay.innerHTML = `<style>${ASTROLOGY_DRAFT_CSS}</style><header class="naw-controls"><button type="button" data-aw-close>閉じる</button><label>確認するページ<select data-aw-page>${draft.pages.map(page => `<option value="${figureEscape(page.pageDefinitionId)}">${figureEscape(page.title)}</option>`).join("")}</select></label><label>レイアウト<select data-aw-layout><option value="standard">スタンダード</option><option value="magazine">マガジン</option></select></label>${editable ? '<label><input type="checkbox" data-aw-edit>本文を編集する</label><button type="button" data-aw-save>編集を下書き保存</button>' : '<p>完成時に保存した内容</p><button type="button" data-aw-print>確認用PDFを保存</button>'}<p role="status" data-aw-status></p></header><div data-aw-content></div>`;
   const field = key => overlay.querySelector(`[data-aw-${key}]`), content = field("content");
+  if (!editable) field("print").onclick = () => printCompletedReport(
+    draft, renderAstrologyDraftPage, ASTROLOGY_DRAFT_CSS, field("layout").value, field("status"),
+  );
   field("layout").value = layout === "magazine" ? "magazine" : "standard";
   let edits = structuredClone(reading.astrologyTextEdits || {}), comments = structuredClone(reading.astrologyPageComments || {}), saving = false;
   let expectedWriting = JSON.stringify([edits, comments]);

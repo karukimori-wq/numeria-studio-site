@@ -24,7 +24,7 @@ class Content {
   querySelector() { return this.comment; }
 }
 class Overlay {
-  constructor() { this.fields = Object.fromEntries(["close", "page", "layout", "edit", "save", "status"].map(key => [key, control(key === "page" ? "AST-01" : key === "layout" ? "standard" : "")])); this.fields.content = new Content(); this.lastSummary = control(); this.hiddenSourceLink = control("", false); }
+  constructor() { this.fields = Object.fromEntries(["close", "page", "layout", "edit", "save", "status","print"].map(key => [key, control(key === "page" ? "AST-01" : key === "layout" ? "standard" : "")])); this.fields.content = new Content(); this.lastSummary = control(); this.hiddenSourceLink = control("", false); }
   setAttribute() {}
   set innerHTML(value) { this.html = value; }
   querySelector(selector) { return this.fields[selector.match(/data-aw-([\w-]+)/)[1]]; }

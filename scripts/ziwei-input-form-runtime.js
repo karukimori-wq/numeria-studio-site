@@ -8,8 +8,11 @@ function openZiweiDraftPreview(draft, reading, { editable = true, layout = "stan
   const overlay = document.createElement("section");
   overlay.className = "nzw-preview";
   overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true"); overlay.setAttribute("aria-label", "紫微斗数の鑑定ページ確認");
-  overlay.innerHTML = `<style>${ZIWEI_DRAFT_CSS}</style><header class="nzw-controls"><button type="button" data-zw-close>閉じる</button><label>確認するページ<select data-zw-page>${draft.pages.map(page => `<option value="${figureEscape(page.pageDefinitionId)}">${figureEscape(page.title)}</option>`).join("")}</select></label><label>レイアウト<select data-zw-layout><option value="standard">スタンダード</option><option value="magazine">マガジン</option></select></label>${editable ? '<label><input type="checkbox" data-zw-edit>本文を編集する</label><button type="button" data-zw-save>編集を下書き保存</button>' : '<p>完成時に保存した内容</p>'}<p role="status" data-zw-status></p></header><div data-zw-content></div>`;
+  overlay.innerHTML = `<style>${ZIWEI_DRAFT_CSS}</style><header class="nzw-controls"><button type="button" data-zw-close>閉じる</button><label>確認するページ<select data-zw-page>${draft.pages.map(page => `<option value="${figureEscape(page.pageDefinitionId)}">${figureEscape(page.title)}</option>`).join("")}</select></label><label>レイアウト<select data-zw-layout><option value="standard">スタンダード</option><option value="magazine">マガジン</option></select></label>${editable ? '<label><input type="checkbox" data-zw-edit>本文を編集する</label><button type="button" data-zw-save>編集を下書き保存</button>' : '<p>完成時に保存した内容</p><button type="button" data-zw-print>確認用PDFを保存</button>'}<p role="status" data-zw-status></p></header><div data-zw-content></div>`;
   const field = key => overlay.querySelector(`[data-zw-${key}]`), content = field("content");
+  if (!editable) field("print").onclick = () => printCompletedReport(
+    draft, renderZiweiDraftPage, ZIWEI_DRAFT_CSS, field("layout").value, field("status"),
+  );
   field("layout").value = layout === "magazine" ? "magazine" : "standard";
   let edits = structuredClone(reading.ziweiTextEdits || {}), comments = structuredClone(reading.ziweiPageComments || {}), saving = false;
   let expectedWriting = JSON.stringify([edits, comments]);

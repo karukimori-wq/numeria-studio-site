@@ -9,8 +9,11 @@ function openTarotDraftPreview(draft, reading, api, { editable = true, layout = 
   const overlay = document.createElement("section");
   overlay.className = "ntr-preview";
   overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true"); overlay.setAttribute("aria-label", "タロットの鑑定ページ確認");
-  overlay.innerHTML = `<style>${TAROT_DRAFT_CSS}</style><header class="ntr-controls"><button type="button" data-tr-close>閉じる</button><label>確認するページ<select data-tr-page>${draft.pages.map(page => `<option value="${figureEscape(page.pageDefinitionId)}">${figureEscape(page.title)}</option>`).join("")}</select></label><label>レイアウト<select data-tr-layout><option value="standard">スタンダード</option><option value="magazine">マガジン</option></select></label>${editable ? '<label><input type="checkbox" data-tr-edit>本文を編集する</label><button type="button" data-tr-save>編集を下書き保存</button><button type="button" data-tr-complete>この内容で完成保存</button>' : '<p>完成時に保存した内容</p>'}<p role="status" data-tr-status></p></header><div data-tr-content></div>`;
+  overlay.innerHTML = `<style>${TAROT_DRAFT_CSS}</style><header class="ntr-controls"><button type="button" data-tr-close>閉じる</button><label>確認するページ<select data-tr-page>${draft.pages.map(page => `<option value="${figureEscape(page.pageDefinitionId)}">${figureEscape(page.title)}</option>`).join("")}</select></label><label>レイアウト<select data-tr-layout><option value="standard">スタンダード</option><option value="magazine">マガジン</option></select></label>${editable ? '<label><input type="checkbox" data-tr-edit>本文を編集する</label><button type="button" data-tr-save>編集を下書き保存</button><button type="button" data-tr-complete>この内容で完成保存</button>' : '<p>完成時に保存した内容</p><button type="button" data-tr-print>確認用PDFを保存</button>'}<p role="status" data-tr-status></p></header><div data-tr-content></div>`;
   const field = key => overlay.querySelector(`[data-tr-${key}]`), content = field("content");
+  if (!editable) field("print").onclick = () => printCompletedReport(
+    draft, renderTarotDraftPage, TAROT_DRAFT_CSS, field("layout").value, field("status"),
+  );
   field("layout").value = layout === "magazine" ? "magazine" : "standard";
   let edits = structuredClone(reading.tarotEditor?.textEdits || {}), comments = structuredClone(reading.tarotEditor?.pageComments || {}), saving = false, completing = false;
   let expectedWriting = JSON.stringify([edits, comments]);
