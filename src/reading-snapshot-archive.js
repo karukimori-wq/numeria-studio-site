@@ -66,9 +66,9 @@ export async function hydrateArchivedReading(db, workspaceId, userId, value) {
 async function archiveEntry(db, workspaceId, userId, value, kind) {
   if (!value || value.snapshotArchiveRef) return value;
   const reading = kind === "report" ? value.reportSnapshot?.readingSnapshot : value.snapshot;
-  const frozenFourPillars = reading?.divination === "four-pillars" && reading.completedReadingReport?.content?.registeredDraft;
-  const supported = ["zi-wei-dou-shu", "western-astrology", "tarot"].includes(reading?.divination) || frozenFourPillars;
-  if (!supported || bytes(JSON.stringify(value)).length < (reading.divination === "tarot" || frozenFourPillars ? 8192 : 65536)) return value;
+  const frozenCalculationReport = ["four-pillars", "nine-star-ki"].includes(reading?.divination) && reading.completedReadingReport?.content?.registeredDraft;
+  const supported = ["zi-wei-dou-shu", "western-astrology", "tarot"].includes(reading?.divination) || frozenCalculationReport;
+  if (!supported || bytes(JSON.stringify(value)).length < (reading.divination === "tarot" || frozenCalculationReport ? 8192 : 65536)) return value;
   const snapshotArchiveRef = await archiveValue(db, workspaceId, userId, value);
   if (kind === "report") return { exportId: value.exportId, appraisalId: value.appraisalId, reportType: value.reportType, branding: value.branding,
     format: value.format, generatedAt: value.generatedAt, deliverySettings: value.deliverySettings,

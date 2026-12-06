@@ -1,3 +1,6 @@
+import { freezeCompletedReadingReport } from '../src/completed-reading-report.js';
+import { withKigakuCalculationCheckpoint } from '../src/kigaku-calculation-checkpoint.js';
+import { renderKigakuCompletedPage } from '../src/kigaku-completed-preview.js';
 import assert from 'node:assert/strict';
 import { buildKigakuPageData as build, KIGAKU_RESULT_STATES } from '../src/kigaku-page-data.js';
 const birth = { date: '1990-06-15', time: '12:34', countryCode: 'JP', zoneId: 'Asia/Tokyo', zoneConfirmed: true, offsetChoiceMinutes: null };
@@ -15,6 +18,22 @@ assert.equal(result.pages[11].state, 'available', 'A designated non-good directi
 assert.equal(result.pages[11].data.direction, 'N');
 assert.equal(result.pages[11].data.purpose, 'travel');
 assert.equal(result.pages[10].data.year.honmeiPosition, result.pages[2].data.honmeiPosition);
+const snapshot = withKigakuCalculationCheckpoint({ id: 'kigaku-pdf', divination: 'nine-star-ki', kigakuInput: { ...input, loveRelationship: '<架空の関係>' } });
+for (const [plan, count] of [['free', 4], ['pro', 14]]) {
+ const completed = await freezeCompletedReadingReport(snapshot, plan);
+ const draft = JSON.parse(JSON.stringify(completed.completedReadingReport.content.registeredDraft));
+ assert.equal(draft.pages.length, count);
+ assert.equal(completed.completedReadingReport.publicationAllowed, false);
+ for (const page of draft.pages) {
+  const html = renderKigakuCompletedPage(draft, page.pageDefinitionId);
+  assert.match(html, /<table/);
+  assert(!html.includes('undefined'));
+ }
+ if (plan === 'pro') {
+  assert.match(renderKigakuCompletedPage(draft, 'KIG-06'), /該当なし/);
+  assert.match(renderKigakuCompletedPage(draft, 'KIG-09'), /&lt;架空の関係&gt;/);
+ }
+}
 assert.deepEqual(build(JSON.parse(JSON.stringify(input))), result);
 assert(build({ ...input, methodKey: 'numerology' }).pages.every(p => p.state === 'unconnected' && p.data === null));
 assert(build({ ...input, referenceInstant: 'bad' }).pages.every(p => p.state === 'calculation-error'));

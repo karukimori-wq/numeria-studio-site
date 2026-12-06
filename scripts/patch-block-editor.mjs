@@ -14,7 +14,8 @@ const baziCopyRuntime = readFileSync("src/four-pillars-copy-data.js","utf8").rep
 const baziFigureRuntime = readFileSync("src/four-pillars-figures.js","utf8").replace(/^import .*;\n/gm,"").replaceAll("export const ","const ").replaceAll("export function ","function ");
 const baziA4Runtime = readFileSync("src/four-pillars-a4-plan.js","utf8").replaceAll("export function ","function ") + readFileSync("scripts/four-pillars-a4-runtime.js","utf8");
 const baziPreviewRuntime = baziCopyRuntime + baziFigureRuntime + baziA4Runtime + readFileSync("src/four-pillars-draft-preview.js", "utf8").replace(/^import .*;\n/gm,"").replaceAll("export const ","const ").replaceAll("export function ","function ") + readFileSync("scripts/four-pillars-draft-preview-runtime.js","utf8");
-const runtime = baziPreviewRuntime + readFileSync("scripts/four-pillars-input-form-runtime.js", "utf8") + readFileSync("scripts/kigaku-input-form-runtime.js", "utf8") + readFileSync("scripts/block-editor-runtime.js", "utf8");
+const kigakuPreviewRuntime = readFileSync("src/kigaku-completed-preview.js", "utf8").replace(/^import .*;\n/gm, "").replaceAll("export const ", "const ").replaceAll("export function ", "function ");
+const runtime = kigakuPreviewRuntime + baziPreviewRuntime + readFileSync("scripts/four-pillars-input-form-runtime.js", "utf8") + readFileSync("scripts/kigaku-input-form-runtime.js", "utf8") + readFileSync("scripts/block-editor-runtime.js", "utf8");
 const figureRuntime = ["src/report-result-references.js", "src/report-figure-types.js", "src/report-figure-renderer.js", "src/report-page-figures.js"].map(path => readFileSync(path, "utf8").replace(/^import .*;\s*$/gm, "").replaceAll("export const ", "const ").replaceAll("export function ", "function ")).join("\n");
 const pageCommentRuntime = readFileSync("src/report-page-comment.js", "utf8")
   .replace("export const ", "const ")

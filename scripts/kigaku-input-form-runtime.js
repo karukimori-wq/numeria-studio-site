@@ -21,6 +21,34 @@ function mountKigakuInputForm(container){
   if(prior.referenceInstant){field('reference').readOnly=true;field('reference').title='保存済みの鑑定基準日時です。変更する場合は新規鑑定を作成してください';}
   let saving=false;
   for(const name of ['date','time','reference','offset'])field(name).oninput=()=>{field('confirm').checked=false;if(['date','time'].includes(name))field('offset').value='';field('status').textContent='入力を変更しました。内容を確認して保存してください';};
+  if (snapshot.id && window.NumeriaAuthenticatedFetch) {
+    const print = document.createElement('button');
+    print.type = 'button';
+    print.textContent = '完成鑑定の確認用PDF';
+    container.append(print);
+    print.onclick = async () => {
+      const popup = window.open('about:blank', '_blank');
+      const status = field('status');
+      if (!popup) { status.textContent = 'ポップアップを許可してください。'; return; }
+      popup.opener = null;
+      print.disabled = true;
+      try {
+        const response = await window.NumeriaAuthenticatedFetch(`/api/appraisals/${encodeURIComponent(snapshot.id)}`);
+        const body = await response.json();
+        if (!container.isConnected || api.getReadingSnapshot?.()?.id !== snapshot.id) { popup.close(); return; }
+        const draft = body.session?.snapshot?.completedReadingReport?.content?.registeredDraft;
+        if (!response.ok || body.sessionState !== 'completed' || draft?.sessionId !== snapshot.id || draft.methodKey !== 'nine-star-ki') {
+          popup.close();
+          status.textContent = '完成保存済みの計算ページがありません。';
+          return;
+        }
+        await printCompletedReport(draft, renderKigakuCompletedPage, KIGAKU_COMPLETED_CSS, 'standard', status, popup);
+      } catch {
+        popup.close();
+        status.textContent = '完成済みの鑑定を取得できませんでした。';
+      } finally { print.disabled = false; }
+    };
+  }
   field('save').onclick=async()=>{
     if(saving)return;
     const feedback=field('status');
