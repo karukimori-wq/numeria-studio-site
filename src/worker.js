@@ -2789,6 +2789,23 @@ async function handleApi(request, env = {}, ctx = null) {
     if (body.appraisalId && !completedSession) return json({ status: "error", errorCode: "APPRAISAL_NOT_FOUND" }, { status: 404 });
     if (completedSession?.sessionState === "completed" && snapshot.lockedCompletedAppraisalIds.includes(body.appraisalId)) return json({ status: "error", errorCode: "REPORT_EXPORT_LOCKED" }, { status: 403 });
     const exportBody = completedSession ? completedReadingExportBody(await hydrateArchivedReading(getD1Binding(env), workspaceId, userId, completedSession.session), body) : body;
+    if (body.publication === "formal") {
+      const report = completedSession ? exportBody.readingSnapshot?.completedReadingReport : null;
+      if (completedSession?.sessionState !== "completed" || !report?.contentHash ||
+          report.publicationAllowed !== true || report.verificationState !== "approved") {
+        return json({
+          status: "error",
+          errorCode: "REPORT_PUBLICATION_NOT_APPROVED",
+          message: "正式発行が承認された完成鑑定が必要です。",
+        }, { status: 409 });
+      }
+      // The legacy PDF below is a summary. Formal export must use the saved pages.
+      return json({
+        status: "error",
+        errorCode: "FORMAL_PDF_RENDERER_UNAVAILABLE",
+        message: "正式PDFの出力は準備中です。",
+      }, { status: 503 });
+    }
     const reportSnapshot = createReportSnapshot({
       exportId,
       reportType,

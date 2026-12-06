@@ -299,6 +299,14 @@ try {
   const largeWinner = (await api(`/api/appraisals/${concurrencyReading.id}`, null, ziweiWorkspace)).body.session.snapshot;
   assert.ok(["A", "B"].includes(largeWinner.ziweiPageComments["ZIW-01"]));
   assert.equal((await api(`/api/appraisals/${concurrencyReading.id}`, null, "different_ziwei_ws")).status, 404);
+  const beforeFormalAttempt = sql("SELECT report_exports_json FROM usage_records WHERE workspace_id=?", [ziweiWorkspace])[0].report_exports_json;
+  const formal = await api("/api/reports/export", {
+    appraisalId: "ziwei_large_0", publication: "formal",
+    readingSnapshot: { completedReadingReport: { publicationAllowed: true, verificationState: "approved", contentHash: "forged" } },
+  }, ziweiWorkspace);
+  assert.equal(formal.status, 409);
+  assert.equal(formal.body.errorCode, "REPORT_PUBLICATION_NOT_APPROVED");
+  assert.equal(sql("SELECT report_exports_json FROM usage_records WHERE workspace_id=?", [ziweiWorkspace])[0].report_exports_json, beforeFormalAttempt);
   const ziweiExport = await api("/api/reports/export", { appraisalId: "ziwei_large_0", clientName: "差し替えを拒否する" }, ziweiWorkspace);
   assert.equal(ziweiExport.status, 201);
   const ziweiReportRead = (await api(`/api/reports/${ziweiExport.body.exportId}`, null, ziweiWorkspace)).body.report;
