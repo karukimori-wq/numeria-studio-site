@@ -19,7 +19,7 @@ async function printCompletedMarkup(pages, css, setStatus, popup = window.open("
     doc.write(`<!doctype html><html lang="ja"><meta charset="utf-8"><base href="${window.location.origin}/"><title>完成鑑定・確認用</title><style>
             @page { size: A4; margin: 12mm; }
       body { margin: 0; color: #302439; font: 15px/1.7 system-ui, sans-serif; }
-      .completed-print-page > article { width: 100%; padding: 0; margin: 0; }
+      .completed-print-page > article { width: 100%; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
       .completed-print-page + .completed-print-page { break-before: page; }
       .completed-print-page figure { break-inside: avoid; }
       .completed-print-page img, .completed-print-page svg { max-width: 100%; }
