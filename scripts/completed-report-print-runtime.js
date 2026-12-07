@@ -23,8 +23,17 @@ async function printCompletedMarkup(pages, css, setStatus, popup = window.open("
       .completed-print-page + .completed-print-page { break-before: page; }
       .completed-print-page figure { break-inside: avoid; }
       .completed-print-page img, .completed-print-page svg { max-width: 100%; }
-      @media print { body { print-color-adjust: exact; } }
       ${css}
+      @media print {
+        body { print-color-adjust: exact; }
+        .completed-print-page h2, .completed-print-page h3,
+        .completed-print-page figcaption { break-after: avoid; }
+        /* A chart and its position table can span multiple pages. Keep the
+           wheel intact without pushing the entire figure off the first page. */
+        .completed-print-page figure[data-figure-type="FIG-ASTRO"],
+        .completed-print-page figure[data-figure-type="FIG-TIME"] { break-inside: auto; }
+        .completed-print-page figure svg { break-inside: avoid; }
+      }
       </style><body>${pages}</body></html>`);
     doc.close();
     await Promise.all([
