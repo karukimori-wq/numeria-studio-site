@@ -35,13 +35,30 @@ export async function freezeCompletedReadingReport(reading, planId) {
     delete completedReading.tarotRegisteredDraft;
   }
   const content = structuredClone({ reading: contentReading, registeredDraft });
-  const bytes = new TextEncoder().encode(JSON.stringify(content));
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  const contentHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const contentHash = await hashCompletedContent(content);
   return { ...completedReading, completedReadingReport: { schemaVersion: COMPLETED_READING_REPORT_VERSION,
     sessionId: input.id, methodKey: input.divination, contentHash, content,
     // Immutable storage does not constitute a mathematical/editorial approval.
     verificationState: "review-required", publicationAllowed: false } };
+}
+
+async function hashCompletedContent(content) {
+  const bytes = new TextEncoder().encode(JSON.stringify(content));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function verifyCompletedReportContent(reading, appraisalId) {
+  const report = reading?.completedReadingReport;
+  const storedReading = report?.content?.reading;
+  if (report?.schemaVersion !== COMPLETED_READING_REPORT_VERSION ||
+      !appraisalId || reading.id !== appraisalId || report.sessionId !== appraisalId ||
+      storedReading?.id !== appraisalId || storedReading.divination !== report.methodKey ||
+      reading.divination !== report.methodKey ||
+      !Array.isArray(report.content.registeredDraft?.pages) || !report.content.registeredDraft.pages.length) {
+    return false;
+  }
+  return report.contentHash === await hashCompletedContent(report.content);
 }
 
 export function completedReadingExportBody(session, delivery = {}) {

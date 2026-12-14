@@ -1,7 +1,7 @@
 import { createUsageSnapshot, evaluateUsageLimit, getBillingMonth, isUnlimited, normalizePlanId, PLAN_CONFIG, PLAN_IDS } from "./plan-config.js";
 import { growthEngineHandoffContract, normalizeGrowthEngineExternalReferences } from "./growth-handoff.js";
 import { calculateReadingSnapshot, readingReferenceConflict } from "./reading-calculation.js";
-import { freezeCompletedReadingReport, completedReadingExportBody } from "./completed-reading-report.js";
+import { freezeCompletedReadingReport, completedReadingExportBody, verifyCompletedReportContent } from "./completed-reading-report.js";
 import { archiveUsagePayloads, hydrateArchivedReading, USAGE_STORAGE_FIELDS } from "./reading-snapshot-archive.js";
 
 const APP_VERSION = "0.3.12-report-delivery-status";
@@ -2797,6 +2797,13 @@ async function handleApi(request, env = {}, ctx = null) {
           status: "error",
           errorCode: "REPORT_PUBLICATION_NOT_APPROVED",
           message: "正式発行が承認された完成鑑定が必要です。",
+        }, { status: 409 });
+      }
+      if (!await verifyCompletedReportContent(exportBody.readingSnapshot, body.appraisalId)) {
+        return json({
+          status: "error",
+          errorCode: "REPORT_PUBLICATION_CONTENT_MISMATCH",
+          message: "完成時の保存内容を確認できませんでした。",
         }, { status: 409 });
       }
       // The legacy PDF below is a summary. Formal export must use the saved pages.

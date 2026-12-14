@@ -1,4 +1,4 @@
-import { freezeCompletedReadingReport } from '../src/completed-reading-report.js';
+import { freezeCompletedReadingReport, verifyCompletedReportContent } from '../src/completed-reading-report.js';
 import { withKigakuCalculationCheckpoint } from '../src/kigaku-calculation-checkpoint.js';
 import { renderKigakuCompletedPage } from '../src/kigaku-completed-preview.js';
 import assert from 'node:assert/strict';
@@ -23,6 +23,11 @@ for (const [plan, count] of [['free', 4], ['pro', 14]]) {
  const completed = await freezeCompletedReadingReport(snapshot, plan);
  const draft = JSON.parse(JSON.stringify(completed.completedReadingReport.content.registeredDraft));
  assert.equal(draft.pages.length, count);
+ assert(await verifyCompletedReportContent(completed, snapshot.id));
+ assert.equal(await verifyCompletedReportContent(completed, 'different-appraisal'), false);
+ const changed = structuredClone(completed);
+ changed.completedReadingReport.content.registeredDraft.pages[0].title = '保存後の差し替え';
+ assert.equal(await verifyCompletedReportContent(changed, snapshot.id), false);
  assert.equal(completed.completedReadingReport.publicationAllowed, false);
  for (const page of draft.pages) {
   const html = renderKigakuCompletedPage(draft, page.pageDefinitionId);
