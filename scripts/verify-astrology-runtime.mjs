@@ -24,7 +24,7 @@ class Content {
   querySelector() { return this.comment; }
 }
 class Overlay {
-  constructor() { this.fields = Object.fromEntries(["close", "page", "layout", "edit", "save", "status","print"].map(key => [key, control(key === "page" ? "AST-01" : key === "layout" ? "standard" : "")])); this.fields.content = new Content(); this.lastSummary = control(); this.hiddenSourceLink = control("", false); }
+  constructor() { this.fields = Object.fromEntries(["close", "page", "layout", "edit", "save", "status","print","print-annual"].map(key => [key, control(key === "page" ? "AST-01" : key === "layout" ? "standard" : "")])); this.fields.content = new Content(); this.lastSummary = control(); this.hiddenSourceLink = control("", false); }
   setAttribute() {}
   set innerHTML(value) { this.html = value; }
   querySelector(selector) { return this.fields[selector.match(/data-aw-([\w-]+)/)[1]]; }
@@ -103,6 +103,22 @@ container.isConnected = true;
 assert.equal(saves, 0);
 assert.ok(requests.some(([path, options]) => path === "/api/astrology/page-draft" && JSON.parse(options.body).snapshot.astrologyTextEdits[firstKey] === "未保存の編集A"));
 console.log("Astrology actual modal/form runtime: dirty edit/comment close-reopen, source-change refusal, late request, closed-details focus loop and no implicit save PASS.");
+
+const completeDraft = await buildAstrologyRegisteredDraft(saved, "free");
+completeDraft.pages.push({ pageDefinitionId: "AST-14", status: "calculated", title: "年間運勢" });
+let printedPages;
+context.printCompletedReport = draft => { printedPages = Array.from(draft.pages, page => page.pageDefinitionId); };
+context.open(completeDraft, saved, { editable: false });
+const completedModal = overlays.at(-1);
+assert.match(completedModal.html, /data-aw-print-annual checked/);
+completedModal.fields["print-annual"].checked = true;
+completedModal.fields.print.onclick();
+assert(printedPages.includes("AST-14"));
+completedModal.fields["print-annual"].checked = false;
+completedModal.fields.print.onclick();
+assert.deepEqual(printedPages, completeDraft.pages.slice(0, -1).map(page => page.pageDefinitionId));
+assert.equal(completeDraft.pages.at(-1).pageDefinitionId, "AST-14");
+completedModal.fields.close.onclick();
 
 let bundle = readFileSync("assets/numeria-app-Cckhajir.js", "utf8");
 for (const name of ["patch-legacy-static-assets.mjs", "patch-navigation-bridge.mjs", "patch-numerology-name-input.mjs", "patch-ziwei-reading.mjs", "patch-astrology-reading.mjs"]) {
