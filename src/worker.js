@@ -1,3 +1,4 @@
+import { renderCompletedReportMarkup } from "./completed-report-markup.js";
 import { createUsageSnapshot, evaluateUsageLimit, getBillingMonth, isUnlimited, normalizePlanId, PLAN_CONFIG, PLAN_IDS } from "./plan-config.js";
 import { growthEngineHandoffContract, normalizeGrowthEngineExternalReferences } from "./growth-handoff.js";
 import { calculateReadingSnapshot, readingReferenceConflict } from "./reading-calculation.js";
@@ -2805,6 +2806,13 @@ async function handleApi(request, env = {}, ctx = null) {
           errorCode: "REPORT_PUBLICATION_CONTENT_MISMATCH",
           message: "完成時の保存内容を確認できませんでした。",
         }, { status: 409 });
+      }
+      if (body.output === "print-markup") {
+        const markup = renderCompletedReportMarkup(report, { layout: body.layout });
+        if (!markup) return json({ status: "error", errorCode: "REPORT_PUBLICATION_CONTENT_MISMATCH" }, { status: 409 });
+        return json({ status: "success", markup, contentHash: report.contentHash }, {
+          headers: { "Cache-Control": "no-store" },
+        });
       }
       // The legacy PDF below is a summary. Formal export must use the saved pages.
       return json({
