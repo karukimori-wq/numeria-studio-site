@@ -14,9 +14,7 @@ async function printCompletedMarkup(pages, css, setStatus, popup = window.open("
   }
   popup.opener = null;
   try {
-    const doc = popup.document;
-    doc.open();
-    doc.write(`<!doctype html><html lang="ja"><meta charset="utf-8"><base href="${window.location.origin}/"><title>完成鑑定・確認用</title><style>
+    await printCompletedDocument(popup, `<!doctype html><html lang="ja"><meta charset="utf-8"><base href="${window.location.origin}/"><title>完成鑑定・確認用</title><style>
             @page { size: A4; margin: 12mm; }
       body { margin: 0; color: #302439; font: 15px/1.7 system-ui, sans-serif; }
       .completed-print-page > article { width: 100%; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
@@ -35,14 +33,21 @@ async function printCompletedMarkup(pages, css, setStatus, popup = window.open("
         .completed-print-page figure svg { break-inside: avoid; }
       }
       </style><body>${pages}</body></html>`);
-    doc.close();
-    await Promise.all([
-      doc.fonts.ready,
-      ...Array.from(doc.images, image => image.decode()),
-    ]);
-    if (!popup.closed) popup.print();
   } catch {
     popup.close();
     setStatus("鑑定ページの読み込みに失敗しました。もう一度お試しください。");
   }
+}
+
+async function printCompletedDocument(popup, markup) {
+  if (popup.closed) return;
+  const doc = popup.document;
+  doc.open();
+  doc.write(markup);
+  doc.close();
+  await Promise.all([
+    doc.fonts.ready,
+    ...Array.from(doc.images, image => image.decode()),
+  ]);
+  if (!popup.closed) popup.print();
 }
