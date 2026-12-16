@@ -20,7 +20,8 @@ for (const source of [null, tarotResult, { ...numericResult, status: "draft" }, 
   assert.match(preview(source, numericBlock), /nbe-result-empty/);
 }
 assert.equal(confirmedResultForBinding(numericResult, { ...numericBlock.dataBinding, source: "draft" }), null);
-const printFunction = runtime.slice(runtime.indexOf("function print(){"), runtime.indexOf('document.addEventListener("click",event=>'));
+const printStart = runtime.indexOf("function print(){");
+const printFunction = runtime.slice(printStart, runtime.indexOf("document.addEventListener(", printStart));
 const printSupport = runtime.slice(runtime.indexOf("const PRINT_PAGE_CSS="), runtime.indexOf("function measurePhysicalPlan("));
 function printResult(source, block, blockers = [], popupBlocked = false) {
   let html = "";

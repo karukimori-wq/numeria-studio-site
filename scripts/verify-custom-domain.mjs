@@ -45,6 +45,16 @@ const health = await fetchWithRetry(
 );
 assert.equal(health.parsed.appId, "numeria-studio");
 
+const expectedCommit = process.env.NUMERIA_EXPECTED_COMMIT_SHA;
+if (expectedCommit) {
+  await fetchWithRetry(
+    "/version",
+    "application/json",
+    ({ parsed }) => parsed?.appId === "numeria-studio" && parsed?.commitSha === expectedCommit,
+  );
+  console.log(`Numeria custom domain is serving commit ${expectedCommit}`);
+}
+
 const domain = await fetchWithRetry(
   "/domain/status",
   "application/json",

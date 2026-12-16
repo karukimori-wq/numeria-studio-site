@@ -122,6 +122,30 @@ try {
   assert.equal(JSON.parse(exportRow.report_exports_json).length, 2);
   assert.equal(exportRow.monthly_appraisals, 10);
   assert.deepEqual(JSON.parse(exportRow.completed_appraisals_json), JSON.parse(completedRow.completed_appraisals_json));
+  // Only the isolated SQLite fixture injects review approval. Production
+  // completion still freezes reports as review-required.
+  const approvedHistory = JSON.parse(completedRow.completed_appraisals_json);
+  const approvedReport = approvedHistory.find(item => item.id === "session_cas").snapshot.completedReadingReport;
+  approvedReport.verificationState = "approved";
+  approvedReport.publicationAllowed = true;
+  sql("UPDATE usage_records SET completed_appraisals_json = ?", [JSON.stringify(approvedHistory)]);
+  const formalRequest = { appraisalId: "session_cas", publication: "formal", output: "print-markup",
+    readingSnapshot: { completedReadingReport: { content: "REQUEST_OVERRIDE_MUST_NOT_PRINT" } } };
+  const approvedPrint = await api("/api/reports/export", formalRequest);
+  assert.equal(approvedPrint.status, 200, JSON.stringify(approvedPrint.body));
+  assert.equal(approvedPrint.body.contentHash, approvedReport.contentHash);
+  assert.match(approvedPrint.body.markup, /^<!doctype html>/);
+  assert.match(approvedPrint.body.markup, /8つのコアナンバー/);
+  assert.doesNotMatch(approvedPrint.body.markup, /REQUEST_OVERRIDE_MUST_NOT_PRINT/);
+  assert.equal((await api("/api/reports/export", formalRequest, "foreign_cas_ws")).status, 404);
+  approvedReport.content.reading.notes = "改変された保存済み本文";
+  sql("UPDATE usage_records SET completed_appraisals_json = ? WHERE workspace_id = ?", [JSON.stringify(approvedHistory), "cas_ws"]);
+  const tamperedPrint = await api("/api/reports/export", formalRequest);
+  assert.equal(tamperedPrint.status, 409);
+  assert.equal(tamperedPrint.body.errorCode, "REPORT_PUBLICATION_CONTENT_MISMATCH");
+  sql("UPDATE usage_records SET completed_appraisals_json = ? WHERE workspace_id = ?", [completedRow.completed_appraisals_json, "cas_ws"]);
+  assert.equal(sql("SELECT report_exports_json FROM usage_records WHERE workspace_id = 'cas_ws'")[0].report_exports_json, exportRow.report_exports_json);
+  console.log("Formal print markup: approved frozen content, owner isolation, tamper rejection, and no export-history mutation PASS.");
   const beforeFailure = sql("SELECT report_exports_json FROM usage_records")[0].report_exports_json;
   const eventCount = sql("SELECT count(*) AS n FROM report_events")[0].n;
   assert.equal(eventCount, 1, "Only the winning Report gets an event.");

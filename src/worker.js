@@ -1448,7 +1448,8 @@ function healthResponse() {
   };
 }
 
-function versionResponse() {
+function versionResponse(env = {}) {
+  const revision = env.NUMERIA_DEPLOY_COMMIT_SHA;
   return {
     status: "success",
     appId: "numeria-studio",
@@ -1456,6 +1457,7 @@ function versionResponse() {
     version: APP_VERSION,
     planContractVersion: PLAN_CONTRACT_VERSION,
     deploymentTarget: "cloudflare-workers-static-assets",
+    ...(/^[a-f0-9]{40}$/.test(revision ?? "") ? { commitSha: revision } : {}),
   };
 }
 
@@ -2932,7 +2934,7 @@ export default {
       return json(healthResponse());
     }
     if (url.pathname === "/version") {
-      return json(versionResponse());
+      return json(versionResponse(env), { headers: { "Cache-Control": "no-store" } });
     }
     if (url.pathname === "/release/status") {
       return json(await releaseStatusResponse(request, env));
